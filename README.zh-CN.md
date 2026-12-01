@@ -221,4 +221,12 @@ powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1
 
 ---
 
+## 赞助
+
+喂大肥鱼
+
+<img width="300" height="500" alt="mm_facetoface_collect_qrcode_1795942018409" src="https://github.com/user-attachments/assets/a1f564c9-2232-47dd-8865-e04ac8574c99" />
+<img width="300" height="400" alt="1795942041736" src="https://github.com/user-attachments/assets/a95a9c97-35e6-4191-b59d-94fe4b30bccc" />
+
+
 **XENO-7 大气模拟器** · 所有天气仅供娱乐。
