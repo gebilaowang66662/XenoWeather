@@ -56,26 +56,6 @@ python -m http.server 8123
 
 > Numbers match the default order. You can change it to your preferred order in "Select Observation Station → Sort".
 
-## Features
-
-- **15 observation stations**: Sun, the eight planets, Moon, Io, Enceladus, plus the existing Titan, Europa, and Pluto.
-- **Default order from inside out**: Sun → Mercury → Venus → Earth → Moon → Mars → Io → Jupiter → Europa → Saturn → Titan → Enceladus → Uranus → Neptune → Pluto.
-- **Observation station search**: instant filtering by celestial body name, station name, English name, or coordinates.
-- **Drag to sort**: on the "Select Observation Station" page, tap "Sort" and drag the handle at the bottom-right of each card to reorder planets (touch supported, keyboard arrow keys supported), no extra panel needed; tap "Done" when finished, and the order syncs to the home page dots, left/right buttons, keyboard ← →, and swipe gestures; one-click restore to default.
-- **Custom observation stations**: displayed as planet tiles, each editable directly from its bottom-right corner; the dashed tile at the bottom shows only "+" for creating a new one; "Manage" at the top-right enters batch mode for select-all and batch deletion; supports custom sky color, horizon color, and accent color, with selectable weather icons, particle effects, surface types, and skyline planets; the other 15 fixed stations cannot be deleted.
-- **Planetary archives**: each celestial body has a science data page listing diameter, mass, surface gravity, orbital period, temperature, atmospheric composition, etc., with data sources cited.
-- **List / curve toggle**: the "Up Next" panel can fade between a day-by-day list and a 7-day temperature curve; the curve height matches the list, and the temperature axis fills the panel without fluctuating.
-- **Splash screen**: shows a ~1 second brand animation on launch, then fades out automatically.
-- **Real Earth weather**: supports four providers—Open-Meteo (no key required), QWeather, Caiyun Weather, and OpenWeatherMap—displaying current conditions and multi-day forecasts by city or current location; the settings button appears only on the Earth page, with status shown as "Syncing / Online / Offline · Provider".
-- **Sci-fi place names**: Earth observation stations are automatically named after the selected city, e.g. "Earth · Shanghai Outpost", "Earth · Beijing Core", "Earth · Guangzhou Node", "Earth · Lhasa Tower".
-- **Weather and scene sync**: when real weather is sunny, the sky no longer rains; cloud cover, rainfall, snowfall, thunderstorms, fog, and hail each correspond to different particle effects, with different color schemes for day and night.
-- **Full weather types**: clear, partly cloudy, overcast, drizzle, light rain, moderate rain, heavy rain, showers, thundershowers, hail, freezing rain, sleet, light snow, blizzard, fog, high wind, tornado, frost, etc.
-- **Settings panel**: the gear icon at the top-right is always present, divided into four pages: "Weather Data / Language / Sponsor / About"; language is switched via Chinese/English cards, and the sponsor page embeds WeChat / Alipay QR codes.
-- **Context menu**: right-clicking input fields provides cut, copy, paste, select all; right-clicking selected text allows copying.
-- **Interface language**: instant switching between Simplified Chinese and English (UI text and buttons; celestial body names and weather descriptions remain in Chinese for now).
-- **Three temperature units**: °C / °F / K, converted site-wide.
-- **Responsive**: verified at 320 / 390 / 576 mobile widths and 1440 desktop two-column layout.
-- **Accessibility**: native `<dialog>`, keyboard operation, focus styles, `prefers-reduced-motion`.
 
 ## Real Weather (Earth)
 
