@@ -1,3 +1,6 @@
+[简体中文](https://github.com/gebilaowang66662/XenoWeather/edit/main/README.zh-CN.md)
+[English](https://github.com/gebilaowang66662/XenoWeather/blob/main/README.md)
+
 # XenoWeather
 
 > 太阳系非官方气象台 · 一个把天气预报做成异星旅行广告的娱乐 Web App。
