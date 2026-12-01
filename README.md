@@ -1,4 +1,3 @@
-```markdown
 # XenoWeather
 
 > An unofficial Solar System weather station · A recreational web app that turns weather forecasts into alien travel ads.
@@ -237,8 +236,4 @@ The script syncs web resources → aapt2 compile/link → javac → d8 → merge
 > Packaging depends on 7-Zip (searches in order: 7z.exe, 7za.exe, C:\Program Files\7-Zip, electron-builder cache). aapt2 on Windows writes assets with backslash paths; the script instead uses 7-Zip to append assets and classes.dex, and keeps resources.arsc uncompressed; otherwise targetSdk 30+ will report INSTALL_PARSE_FAILED or resource 404.
 
 ---
-
-English README top:
-```markdown
-[简体中文](README.md) | [**English**](README.en.md)
-```
+XENO-7 Atmospheric Simulator · All weather is for entertainment only.
