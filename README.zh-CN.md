@@ -1,4 +1,4 @@
-[简体中文](https://github.com/gebilaowang66662/XenoWeather/edit/main/README.zh-CN.md)
+[简体中文](https://github.com/gebilaowang66662/XenoWeather/blob/main/README.zh-CN.md)
 [English](https://github.com/gebilaowang66662/XenoWeather/blob/main/README.md)
 
 # XenoWeather
