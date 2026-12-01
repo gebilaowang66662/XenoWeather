@@ -1,0 +1,12 @@
+# Build output (binaries are published as GitHub releases instead)
+dist/
+android-build/build/
+
+# Signing keys must never be committed
+*.keystore
+*.jks
+
+# Local tooling
+node_modules/
+.DS_Store
+Thumbs.db
