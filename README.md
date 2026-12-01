@@ -5,7 +5,7 @@
 
 > An unofficial Solar System weather station · A recreational web app that turns weather forecasts into alien travel ads.
 
-XenoWeather uses a single immersive screen to broadcast the "real-time weather" of **15 celestial body observation stations** across the Solar System: solar flares, Venusian sulfuric acid rain, Martian global dust storms, Jupiter's Great Red Spot, Enceladus's ice geysers... The weather, warnings, and observation timelines are **100% fictional entertainment content**; the science data in the planetary archives comes from NASA.
+XenoWeather uses a single immersive screen to broadcast the "real-time weather" of **15 celestial observation stations** across the solar system: solar flares, Venusian sulfuric acid rain, Martian global dust storms, Jupiter's Great Red Spot, Enceladus's ice geysers… The weather, alerts, and observation timelines are **100% fictional entertainment content—except for Earth**; the science data in the planetary archives comes from NASA.
 
 ## Interface
 
