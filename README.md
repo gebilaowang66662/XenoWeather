@@ -223,7 +223,6 @@ npm run dist:portable
 
 `android-build/` 是 Android WebView 壳：`MainActivity` 只做窗口、状态栏与 `file:///android_asset/index.html` 的加载，网页文件与桌面版共用。
 
-已在 vivo V2520A 实机验证安装与运行。可直接安装的 APK：[`dist/XenoWeather-1.0.0-android.apk`](dist/XenoWeather-1.0.0-android.apk)（约 334 KB，versionCode 3 / versionName 1.0.0，minSdk 24 / targetSdk 36，已声明 INTERNET 权限）。`android-build/assets/` 已同步当前网页（15 个天体、搜索、排序、自定义站、真实天气、设置四页、赞助页、行星档案）。
 
 重新打包（无需 Gradle，使用本机 Android SDK 的 `aapt2` / `d8` / `zipalign` / `apksigner`）：
 
@@ -235,10 +234,6 @@ powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1
 脚本会同步网页资源 → aapt2 编译/链接 → javac → d8 → 合并 classes.dex → zipalign → 用 `android-build/xenoweather.keystore`（口令 `xenoweather`）签名，并把产物复制到 `dist/`。
 
 > 打包依赖 7-Zip（依次查找 7z.exe、7za.exe、C:\Program Files\7-Zip、electron-builder 缓存）。aapt2 在 Windows 上会把 assets 写成反斜杠路径，脚本改用 7-Zip 追加 assets 与 classes.dex，并保持 resources.arsc 未压缩存储；否则 targetSdk 30+ 会报 INSTALL_PARSE_FAILED 或资源 404。
-
-> 已在 vivo V2520A 实机验证：安装、启动、设置四页与赞助二维码均正常。
-
-安装：把 APK 传到手机后点击安装，需允许「安装未知来源应用」。安卓端已知限制：`file://` 下 WebView 不提供定位权限，请用城市搜索；彩云天气在 WebView 里没有 CORS 头，需要填写代理地址。
 
 - 仍待处理：打孔屏 / 刘海屏的横向安全区、彩云原生代理、气压 / 风速 / 能见度三枚 chip 在小屏上的挤压、「接下来」列表 / 曲线切换时的等高优化
 
