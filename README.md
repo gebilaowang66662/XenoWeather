@@ -1,3 +1,6 @@
+[简体中文](https://github.com/gebilaowang66662/XenoWeather/blob/main/README.zh-CN.md)
+[English](https://github.com/gebilaowang66662/XenoWeather/blob/main/README.md)
+
 # XenoWeather
 
 > An unofficial Solar System weather station · A recreational web app that turns weather forecasts into alien travel ads.
