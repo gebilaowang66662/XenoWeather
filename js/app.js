@@ -1,0 +1,2652 @@
+/* XenoWeather — interface, forecast model, station navigation. */
+
+(function () {
+  'use strict';
+
+  const $ = (selector, root) => (root || document).querySelector(selector);
+  const BUILTIN = (window.XENO_DATA.locations || []).concat(
+    window.XENO_BODIES || []
+  );
+  const SCIENCE = window.XENO_SCIENCE || {};
+  let LOCATIONS = [];
+
+  const prefersReducedMotion = window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    : false;
+
+  const UNITS = {
+    c: { label: '°C', name: '摄氏度', short: '摄氏', spoken: '摄氏度' },
+    f: { label: '°F', name: '华氏度', short: '华氏', spoken: '华氏度' },
+    k: { label: 'K', name: '开尔文', short: '开尔文', spoken: '开尔文' }
+  };
+
+  const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+  const TERRAIN = {
+    mountains: {
+      back:
+        'M0 310 L110 210 L190 260 L300 130 L395 250 L500 180 L610 290 L730 150 L830 250 L950 120 L1060 240 L1180 170 L1310 270 L1440 190 L1440 420 L0 420Z',
+      mid:
+        'M0 350 L120 280 L240 330 L360 240 L470 320 L590 260 L720 340 L840 250 L980 330 L1100 260 L1230 330 L1340 280 L1440 320 L1440 420 L0 420Z',
+      front:
+        'M0 390 L100 350 L210 380 L330 320 L450 375 L570 330 L700 385 L820 340 L950 390 L1080 335 L1210 385 L1330 345 L1440 370 L1440 420 L0 420Z'
+    },
+    dunes: {
+      back:
+        'M0 305 C160 245 260 335 430 300 S720 235 900 292 S1240 335 1440 268 L1440 420 L0 420Z',
+      mid:
+        'M0 355 C150 305 280 370 455 335 S760 285 940 345 S1230 365 1440 315 L1440 420 L0 420Z',
+      front:
+        'M0 393 C190 350 300 400 500 365 S820 335 1010 385 S1270 390 1440 350 L1440 420 L0 420Z'
+    },
+    ice: {
+      back:
+        'M0 315 L90 255 L180 300 L285 205 L390 285 L505 230 L620 320 L735 245 L860 300 L985 215 L1100 290 L1230 235 L1340 305 L1440 260 L1440 420 L0 420Z',
+      mid:
+        'M0 360 L140 310 L250 355 L370 270 L500 345 L630 300 L760 365 L900 310 L1030 360 L1160 300 L1300 350 L1440 320 L1440 420 L0 420Z',
+      front:
+        'M0 398 L120 370 L255 397 L400 350 L540 393 L700 358 L850 400 L1000 362 L1160 396 L1310 365 L1440 388 L1440 420 L0 420Z'
+    },
+    sea: {
+      back:
+        'M0 340 C180 334 300 344 480 338 S780 344 960 338 S1260 344 1440 338 L1440 420 L0 420Z',
+      mid:
+        'M0 368 C170 360 330 374 520 366 S830 374 1030 366 S1290 374 1440 367 L1440 420 L0 420Z',
+      front:
+        'M0 396 C220 389 350 400 560 394 S900 402 1100 394 S1350 401 1440 396 L1440 420 L0 420Z'
+    }
+  };
+
+  const ICONS = {
+    acid:
+      '<path d="M8 19.4h15.8a3.9 3.9 0 0 0 .3-7.8 6.7 6.7 0 0 0-12.7-1.2A4.8 4.8 0 0 0 8 19.4Z"/><path class="wi-drop" d="m11.7 22.2-1.3 3.6"/><path class="wi-drop" style="animation-delay:.38s" d="m16.1 22.2-1.3 3.6"/><path class="wi-drop" style="animation-delay:.76s" d="m20.5 22.2-1.3 3.6"/>',
+    clouds:
+      '<path d="M7.8 20.4h16a4.1 4.1 0 0 0 .3-8.2 6.6 6.6 0 0 0-12.7-1.1 4.9 4.9 0 0 0-3.6 9.3Z"/><path d="M10.5 25h10" opacity=".42"/>',
+    storm:
+      '<path d="M8 18.9h15.7a3.8 3.8 0 0 0 .2-7.6A6.6 6.6 0 0 0 11.3 10 4.8 4.8 0 0 0 8 18.9Z"/><path class="wi-bolt" d="m16.8 20.5-3 4.9h3.5l-1 3.2 5.3-6.4h-3.6l1.7-1.7Z"/>',
+    lightning:
+      '<path d="M7.8 18.2h15.9a3.9 3.9 0 0 0 .1-7.7A6.6 6.6 0 0 0 11.2 9.4 4.8 4.8 0 0 0 7.8 18.2Z"/><path class="wi-bolt" d="m14.2 20.2-2.8 4.6h3.3l-1 3 4.8-6h-3.2l1.4-1.6Z"/><path class="wi-bolt" style="animation-delay:.55s" d="m22 20.2-2.4 4h2.8l-.9 2.6 4.2-5.2h-2.9l1.2-1.4Z"/>',
+    haze:
+      '<path d="M6 11.8c4.4-2.5 15.6-2.5 20 0"/><path d="M4.5 16.4c5.4-2.4 17.6-2.4 23 0"/><path d="M8.5 21c4-1.7 11-1.7 15 0"/>',
+    heat:
+      '<circle cx="16" cy="15" r="4.6"/><path d="M16 3.5v3M16 23.5v3M5.5 15h3M23.5 15h3M8.6 7.6l2.1 2.1M21.3 20.3l2.1 2.1M23.4 7.6l-2.1 2.1M10.7 20.3l-2.1 2.1"/>',
+    ash:
+      '<path d="M8 18.8h15.8a3.9 3.9 0 0 0 .2-7.8A6.6 6.6 0 0 0 11.3 9.8 4.8 4.8 0 0 0 8 18.8Z"/><circle class="wi-fill" cx="12" cy="23" r="1"/><circle class="wi-fill" cx="17" cy="26" r="1.2"/><circle class="wi-fill" cx="21.5" cy="23.4" r=".9"/>',
+    dust:
+      '<path d="M6 13.2c2.8-5.2 10.8-5.5 14.6-1.2 3.7 4.2.4 9.3-3.7 9.1-3.5-.2-4.8-4.2-2.1-6 2.3-1.5 5.3.2 4.4 2.7"/><circle class="wi-fill" cx="8" cy="21.5" r=".8"/><circle class="wi-fill" cx="12" cy="25.2" r=".65"/><circle class="wi-fill" cx="23.5" cy="8.2" r=".7"/>',
+    clear:
+      '<circle cx="16" cy="16" r="5.8"/><path d="M16 3.8v3.4M16 24.8v3.4M3.8 16h3.4M24.8 16h3.4M7.4 7.4l2.4 2.4M22.2 22.2l2.4 2.4M24.6 7.4l-2.4 2.4M9.8 22.2l-2.4 2.4"/>',
+    frost:
+      '<path d="M16 5.5v21M6.7 10.8l18.6 10.4M25.3 10.8 6.7 21.2"/><path d="m16 9.5-2.4-2.4M16 9.5l2.4-2.4M16 22.5l-2.4 2.4M16 22.5l2.4 2.4M9.8 13.3 6.6 12.7M9.8 13.3l-1.4 3M22.2 18.7l3.2.6M22.2 18.7l1.4-3"/>',
+    methane:
+      '<path d="M8 19.2h15.7a3.8 3.8 0 0 0 .2-7.6A6.6 6.6 0 0 0 11.3 10 4.8 4.8 0 0 0 8 19.2Z"/><path class="wi-drop" d="M13 22.2l-.8 2.1"/><path class="wi-drop" style="animation-delay:.5s" d="M18.2 22.2l-.8 2.1"/>',
+    calm:
+      '<path d="M5 14.5c4.4-4.5 9.3-4.2 12.3-.1 3 4.2 6.2 3.1 9.2-.4"/><path d="M7 21.5h11"/><circle class="wi-fill" cx="23" cy="21.5" r="1"/>',
+    ice:
+      '<circle cx="16" cy="16" r="9.6" opacity=".32"/><path d="M16 6.3v19.4M7.6 11.2l16.8 9.6M24.4 11.2 7.6 20.8"/><path d="m16 9.8-2-2M16 9.8l2-2M16 22.2l-2 2M16 22.2l2 2"/>',
+    ring:
+      '<circle cx="16" cy="16" r="5.7"/><ellipse cx="16" cy="16" rx="12" ry="4.3" transform="rotate(-17 16 16)"/><circle class="wi-fill" cx="4.8" cy="19.2" r=".8"/>',
+    geyser:
+      '<path d="M4.6 27.2 11 17.1l4 4.4 4.3-7.5 8.2 13.2Z"/><path class="wi-drop" d="M16.5 13V5.6"/><path class="wi-drop" style="animation-delay:.4s" d="M12.8 12.4V8.4"/><path class="wi-drop" style="animation-delay:.7s" d="M20.3 12.4V7.5"/>',
+    snow:
+      '<path d="M10.2 7.5v9.4M6 10l8.4 4.4M14.4 10 6 14.4"/><path d="M21.8 15.2v9.3M17.6 17.6l8.4 4.4M26 17.6l-8.4 4.4"/>',
+    aurora:
+      '<path d="M4 22c2.2-8 5.5-13 8.2-13 3.2 0 3.6 6.3 6.2 6.3 2.5 0 3-7.7 5.4-7.7 2.3 0 3.8 8.1 4.2 14.4"/><path d="M4 25.5c4.8-4.2 7.8-5.3 10.5-5.3 3 0 4.2 3.2 6.8 3.2 2 0 3.2-2.1 6.7-2.7" opacity=".55"/>',
+    fissure:
+      '<path d="M5 5.5 12 12l-3.5 3.5 8 7-3 3 9 4"/><path d="M22.3 5.2 20 10.5l3.6 2.1-2.8 5" opacity=".42"/>',
+    diamond:
+      '<path d="M10 11h12l-6 15-6-15Z"/><path d="M10 11l3-4h6l3 4M13 11l3 15 3-15"/><path class="wi-twinkle" d="M25 5v4M23 7h4M7 20v3M5.5 21.5h3"/>',
+    wind:
+      '<path d="M4 11h14a3 3 0 1 0-3-3"/><path d="M4 16h19a3 3 0 1 1-3 3"/><path d="M4 21h11"/>',
+    sun:
+      '<circle cx="16" cy="16" r="5.6"/><path d="M16 3.4v3.2M16 25.4v3.2M3.4 16h3.2M25.4 16h3.2M6.9 6.9l2.3 2.3M22.8 22.8l2.3 2.3M25.1 6.9l-2.3 2.3M9.2 22.8l-2.3 2.3"/><circle class="wi-fill" cx="14" cy="14" r="1.1"/><circle class="wi-fill" cx="18.4" cy="17.6" r=".8"/>',
+    rain:
+      '<path d="M7.8 18.6h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 9.6 4.8 4.8 0 0 0 7.8 18.6Z"/><path class="wi-drop" d="M11 21.4 9.6 25.6"/><path class="wi-drop" style="animation-delay:.34s" d="M15.8 21.4 14.4 25.6"/><path class="wi-drop" style="animation-delay:.68s" d="M20.6 21.4 19.2 25.6"/>',
+    hail:
+      '<path d="M7.8 18.4h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 9.4 4.8 4.8 0 0 0 7.8 18.4Z"/><circle class="wi-fill" cx="11.4" cy="23" r="1.2"/><circle class="wi-fill" cx="16" cy="25.6" r="1.2"/><circle class="wi-fill" cx="20.6" cy="22.4" r="1.2"/>',
+    drizzle:
+      '<path d="M7.8 18.6h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 9.6 4.8 4.8 0 0 0 7.8 18.6Z"/><path class="wi-drop" d="M12.4 21.6 11.4 24.4"/><path class="wi-drop" style="animation-delay:.5s" d="M17.6 21.6 16.6 24.4"/>',
+    sleet:
+      '<path d="M7.8 18.6h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 9.6 4.8 4.8 0 0 0 7.8 18.6Z"/><path class="wi-drop" d="M11.4 21.6 10.4 24.6"/><circle class="wi-fill" cx="16.4" cy="23.6" r="1.1"/><path class="wi-drop" style="animation-delay:.5s" d="M21 21.6 20 24.6"/>',
+    blizzard:
+      '<path d="M7.8 17.6h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 8.6 4.8 4.8 0 0 0 7.8 17.6Z"/><path d="M6 22.6c4.4-1.6 15.6-1.6 20 0"/><path d="M8 26.4c4-1.4 10.4-1.4 14 0"/>',
+    fog:
+      '<path d="M6 11.8c4.4-2.5 15.6-2.5 20 0"/><path d="M4.5 16.4c5.4-2.4 17.6-2.4 23 0"/><path d="M8.5 21c4-1.7 11-1.7 15 0"/>',
+    tornado:
+      '<path d="M6 8h20M8.6 12.4h14.8M11 16.8h10M13.4 21.2h5.2M15.6 25.4h2.2"/>'
+  };
+
+  const dom = {
+    body: document.body,
+    root: document.documentElement,
+    sceneFlash: $('#scene-flash'),
+    canvas: $('#weather-canvas'),
+    liveStatus: $('#live-status'),
+    livePillText: $('#live-pill-text'),
+    sourceBadge: $('#source-badge'),
+    sourceBadgeText: $('#source-badge-text'),
+    windowControls: $('#window-controls'),
+    brand: $('.brand'),
+    unitToggle: $('#unit-toggle'),
+    unitLabel: $('#unit-label'),
+    unitHoverLabel: $('#unit-hover-label'),
+    openSettings: $('#open-settings'),
+    openDestinations: $('#open-destinations'),
+    destinations: $('#destinations-dialog'),
+    closeDestinations: $('#close-destinations'),
+    destinationsIntro: $('#destinations-intro'),
+    destGrid: $('#dest-grid'),
+    search: $('#station-search'),
+    searchClear: $('#search-clear'),
+    searchEmpty: $('#search-empty'),
+    openSort: $('#open-sort'),
+    stationIndex: $('#station-index'),
+    stationTotal: $('#station-total'),
+    coords: $('#coords'),
+    planetName: $('#planet-name'),
+    siteName: $('#site-name'),
+    placeEn: $('#place-en'),
+    tempBlock: $('#temp-block'),
+    tempValue: $('#temp-value'),
+    tempMark: $('#temp-mark'),
+    tempUnit: $('#temp-unit'),
+    conditionIcon: $('#condition-icon'),
+    conditionLabel: $('#condition-label'),
+    conditionDetail: $('#condition-detail'),
+    highTemp: $('#high-temp'),
+    lowTemp: $('#low-temp'),
+    localTime: $('#local-time'),
+    pressure: $('#pressure'),
+    wind: $('#wind'),
+    visibility: $('#visibility'),
+    heroFact: $('#hero-fact'),
+    factLabel: $('#fact-label'),
+    sideFact: $('#side-fact'),
+    dots: $('#station-dots'),
+    prev: $('#prev-station'),
+    next: $('#next-station'),
+    nextHint: $('#next-hint'),
+    forecastKicker: $('#forecast-kicker'),
+    panelFoot: $('#panel-foot'),
+    panelViews: $('.panel-views'),
+    panelBody: $('#panel-body'),
+    panelChart: $('#panel-chart'),
+    splash: $('#splash'),
+    forecastList: $('#forecast-list'),
+    sheet: $('#forecast-dialog'),
+    closeSheet: $('#close-sheet'),
+    openSheet: $('#open-sheet'),
+    openSheetCta: $('#open-sheet-cta'),
+    sheetPlace: $('#sheet-place'),
+    sheetUnit: $('#sheet-unit'),
+    sheetAlert: $('#sheet-alert'),
+    alertTitle: $('#alert-title'),
+    alertDetail: $('#alert-detail'),
+    tempChart: $('#temp-chart'),
+    sheetRange: $('#sheet-range'),
+    forecastListFull: $('#forecast-list-full'),
+    sheetFact: $('#sheet-fact'),
+    sheetNote: $('#sheet-note'),
+    sheetCredit: $('#sheet-credit'),
+    toast: $('#toast'),
+    terrainImage: $('#terrain-image'),
+    metaTheme: $('meta[name="theme-color"]'),
+    sortBar: $('#sort-bar'),
+    resetOrder: $('#reset-order'),
+    scienceDialog: $('#science-dialog'),
+    closeScience: $('#close-science'),
+    scienceTitle: $('#science-title'),
+    scienceTagline: $('#science-tagline'),
+    scienceBody: $('#science-body'),
+    openScience: $('#open-science')
+  };
+
+  const state = {
+    index: 0,
+    unit: 'c',
+    query: '',
+    panelView: 'list',
+    panelTimer: null,
+    listHeight: 0,
+    sortMode: false,
+    forecast: [],
+    displayedTemp: null,
+    tempRaf: null,
+    toastTimer: null,
+    swapTimer: null,
+    sky: null,
+    real: null,
+    realError: null,
+    realFetching: false,
+    realStatus: 'idle'
+  };
+
+  function rebuildLocations() {
+    const currentId = LOCATIONS[state.index] ? LOCATIONS[state.index].id : null;
+    LOCATIONS = window.XenoStore.buildLocations(BUILTIN);
+    LOCATIONS.forEach((location, index) => {
+      location.index = pad2(index + 1);
+    });
+    if (currentId) {
+      const found = LOCATIONS.findIndex((location) => location.id === currentId);
+      state.index = found >= 0 ? found : 0;
+    } else {
+      state.index = Math.min(state.index, Math.max(0, LOCATIONS.length - 1));
+    }
+  }
+
+  function currentLocation() {
+    return LOCATIONS[state.index] || LOCATIONS[0];
+  }
+
+  function icon(name, className) {
+    const paths = ICONS[name] || ICONS.clouds;
+    return `<svg class="wi${className ? ' ' + className : ''}" viewBox="0 0 32 32" aria-hidden="true">${paths}</svg>`;
+  }
+
+  function convertTemp(celsius) {
+    const value = Number(celsius);
+    if (!Number.isFinite(value)) return NaN;
+    if (state.unit === 'f') return Math.round((value * 9) / 5 + 32);
+    if (state.unit === 'k') return Math.round(value + 273.15);
+    return Math.round(value);
+  }
+
+  function formatTemp(celsius, withSuffix) {
+    const value = convertTemp(celsius);
+    if (!Number.isFinite(value)) return '—';
+    if (withSuffix === false) return String(value);
+    return state.unit === 'k' ? `${value}K` : `${value}°`;
+  }
+
+  function spokenTemp(celsius) {
+    const value = convertTemp(celsius);
+    if (!Number.isFinite(value)) return '未知温度';
+    return `${value} ${UNITS[state.unit].spoken}`;
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function dateKey(date) {
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  }
+
+  function shortDate(date) {
+    return `${date.getMonth() + 1}/${date.getDate()}`;
+  }
+
+  function addDays(date, amount) {
+    const copy = new Date(date);
+    copy.setDate(copy.getDate() + amount);
+    return copy;
+  }
+
+  function hashString(value) {
+    let hash = 2166136261;
+    for (let i = 0; i < value.length; i += 1) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+  }
+
+  function mulberry32(seed) {
+    let value = seed;
+    return function random() {
+      value += 0x6d2b79f5;
+      let t = value;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function buildForecast(location) {
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    const random = mulberry32(
+      hashString(`${location.id}:${dateKey(today)}:xeno7`)
+    );
+    const spread =
+      location.effect === 'dust'
+        ? 10
+        : location.effect === 'acid'
+          ? 3.5
+          : location.effect === 'storm'
+            ? 5
+            : 6;
+    const days = [];
+    let high = location.high;
+    let low = location.low;
+
+    for (let i = 0; i < 15; i += 1) {
+      if (i > 0) {
+        high = Math.round(
+          high + (random() - 0.5) * spread + (location.high - high) * 0.24
+        );
+        low = Math.round(
+          low + (random() - 0.5) * spread + (location.low - low) * 0.24
+        );
+        if (high < low + 6) high = low + 6;
+      }
+
+      const condition =
+        i === 0
+          ? location.condition
+          : location.pool[Math.floor(random() * location.pool.length)];
+
+      days.push({
+        date: addDays(today, i),
+        high,
+        low,
+        condition
+      });
+    }
+
+    return days;
+  }
+
+  function safeDate(value) {
+    let date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+    if (!date || Number.isNaN(date.getTime())) date = new Date();
+    date.setHours(12, 0, 0, 0);
+    return date;
+  }
+
+  function buildRealForecast(payload) {
+    const list = Array.isArray(payload.daily) ? payload.daily : [];
+    const fallbackTemp = Number.isFinite(Number(payload.temp))
+      ? Number(payload.temp)
+      : 15;
+    return list.map((day) => {
+      const high = Number.isFinite(Number(day.high))
+        ? Number(day.high)
+        : fallbackTemp;
+      const low = Number.isFinite(Number(day.low))
+        ? Number(day.low)
+        : fallbackTemp;
+      const condition =
+        day.condition && day.condition.label
+          ? day.condition
+          : { label: '多云', icon: 'clouds' };
+      return {
+        date: safeDate(day.date),
+        high,
+        low,
+        condition
+      };
+    });
+  }
+
+  const DAY_KEYS = ['day.sun', 'day.mon', 'day.tue', 'day.wed', 'day.thu', 'day.fri', 'day.sat'];
+
+  function translateKey(key, fallback) {
+    const value = window.XenoI18n ? window.XenoI18n.t(key) : '';
+    return value || fallback;
+  }
+
+  function dayLabel(date, index) {
+    if (index === 0) return translateKey('day.today', '');
+    if (index === 1) return translateKey('day.tomorrow', '');
+    if (index < 7) {
+      return translateKey(DAY_KEYS[date.getDay()], DAY_NAMES[date.getDay()]);
+    }
+    return shortDate(date);
+  }
+
+  function subLabel(date, index) {
+    if (index < 7) return shortDate(date);
+    return translateKey(DAY_KEYS[date.getDay()], DAY_NAMES[date.getDay()]);
+  }
+
+  function applyTheme(location) {
+    const theme = location.theme;
+    const vars = {
+      top: '--sky-top',
+      mid: '--sky-mid',
+      low: '--sky-low',
+      horizon: '--sky-horizon',
+      glow: '--glow',
+      cloudHi: '--cloud-hi',
+      cloudLo: '--cloud-lo',
+      ridgeBack: '--ridge-back',
+      ridgeMid: '--ridge-mid',
+      ridgeFront: '--ridge-front',
+      band1: '--band1',
+      band2: '--band2',
+      sunCore: '--sun-core',
+      sunGlow: '--sun-glow',
+      sunSize: '--sun-size',
+      sunOpacity: '--sun-opacity',
+      sunX: '--sun-x',
+      sunY: '--sun-y',
+      orbOpacity: '--orb-opacity',
+      orbSize: '--orb-size',
+      orbA: '--orb-a',
+      orbB: '--orb-b',
+      orbC: '--orb-c',
+      accent: '--accent',
+      accent2: '--accent-2',
+      panel: '--panel'
+    };
+
+    Object.keys(vars).forEach((key) => {
+      if (theme[key] !== undefined) {
+        dom.root.style.setProperty(vars[key], theme[key]);
+      }
+    });
+
+    if (dom.metaTheme) {
+      dom.metaTheme.setAttribute('content', theme.mid);
+    }
+  }
+
+  function ridgeLayer(seed, count, baseY, amplitude, minY) {
+    const random = mulberry32(seed);
+    const points = [];
+    for (let i = 0; i < count; i += 1) {
+      const t = i / (count - 1);
+      const x = t * 1440 + (random() - 0.5) * 18;
+      const profile =
+        Math.sin(t * Math.PI * 2.2 + seed * 0.011) * 0.3 +
+        Math.sin(t * Math.PI * 5.1 + seed * 0.017) * 0.16;
+      const peak =
+        Math.pow(
+          Math.max(0, Math.sin(t * Math.PI * 1.75 + seed * 0.013)),
+          6
+        ) * 1.1;
+      const noise = (random() - 0.5) * 0.45;
+      const y = Math.max(
+        minY,
+        Math.min(baseY + 6, baseY - amplitude * (0.14 + profile + peak + noise))
+      );
+      points.push([x, y]);
+    }
+    points.unshift([0, baseY]);
+    points.push([1440, baseY]);
+    return `M${points
+      .map(([x, y]) => `${x.toFixed(0)} ${y.toFixed(0)}`)
+      .join(' L')} L1440 420 L0 420Z`;
+  }
+
+  function generatedTerrain(location) {
+    const seed = hashString(`${location.id}:${location.terrain}:ridge`);
+    if (location.terrain === 'dunes' || location.terrain === 'sea') {
+      return TERRAIN[location.terrain];
+    }
+    if (location.terrain === 'ice') {
+      return {
+        back: ridgeLayer(seed + 3, 28, 330, 168, 118),
+        mid: ridgeLayer(seed + 7, 36, 374, 132, 218),
+        front: ridgeLayer(seed + 11, 44, 411, 88, 310)
+      };
+    }
+    return {
+      back: ridgeLayer(seed + 2, 30, 331, 150, 124),
+      mid: ridgeLayer(seed + 5, 38, 376, 118, 222),
+      front: ridgeLayer(seed + 9, 46, 412, 78, 318)
+    };
+  }
+
+  const TERRAIN_IMAGES = {};
+
+  function terrainImage(location) {
+    if (TERRAIN_IMAGES[location.id]) return TERRAIN_IMAGES[location.id];
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 316;
+    const ctx = canvas.getContext('2d');
+    const terrain = generatedTerrain(location);
+    const theme = location.theme || {};
+    const layers = [
+      { d: terrain.back, color: theme.ridgeBack || '#2b2118', alpha: 0.58 },
+      { d: terrain.mid, color: theme.ridgeMid || '#1b1410', alpha: 0.82 },
+      { d: terrain.front, color: theme.ridgeFront || '#0f0b09', alpha: 1 }
+    ];
+    ctx.setTransform(canvas.width / 1440, 0, 0, canvas.height / 420, 0, 0);
+    layers.forEach((layer) => {
+      if (!layer.d) return;
+      ctx.globalAlpha = layer.alpha;
+      ctx.fillStyle = layer.color;
+      ctx.fill(new Path2D(layer.d));
+    });
+    const url = canvas.toDataURL('image/png');
+    TERRAIN_IMAGES[location.id] = url;
+    return url;
+  }
+
+  function applyTerrain(location) {
+    if (!dom.terrainImage) return;
+    dom.terrainImage.style.backgroundImage = `url("${terrainImage(location)}")`;
+  }
+
+  /* ---------------------------------------------------------
+     Real weather (Earth)
+     --------------------------------------------------------- */
+
+  function realSettings() {
+    return window.XenoStore.getSettings();
+  }
+
+  function realReady() {
+    const settings = realSettings();
+    return Boolean(
+      settings.realWeather &&
+        settings.location &&
+        state.real &&
+        !state.realError
+    );
+  }
+
+  function providerInfo() {
+    const settings = realSettings();
+    const providers = window.XenoWeatherApi
+      ? window.XenoWeatherApi.PROVIDERS
+      : {};
+    return providers[settings.provider] || providers['open-meteo'] || {
+      name: 'Open-Meteo'
+    };
+  }
+
+  const SITE_SUFFIX_MAP = {
+    上海: '前哨',
+    北京: '核心',
+    广州: '节点',
+    拉萨: '高塔',
+    深圳: '枢纽',
+    成都: '阵列',
+    重庆: '节点',
+    杭州: '中继站',
+    武汉: '扇区',
+    西安: '信号塔',
+    南京: '监测中心',
+    天津: '中继站',
+    苏州: '节点',
+    香港: '前哨',
+    台北: '节点',
+    澳门: '前哨'
+  };
+
+  const SITE_SUFFIX_POOL = [
+    '前哨',
+    '节点',
+    '核心',
+    '阵列',
+    '扇区',
+    '信号塔',
+    '中继站',
+    '数据锚点',
+    '预警站',
+    '高塔',
+    '枢纽',
+    '主控区'
+  ];
+
+  function sciFiSiteName(place) {
+    if (!place) return null;
+    if (place.name === '我的位置') return '本地前哨';
+    const suffix =
+      SITE_SUFFIX_MAP[place.name] ||
+      SITE_SUFFIX_POOL[hashString(place.name) % SITE_SUFFIX_POOL.length];
+    return `${place.name}${suffix}`;
+  }
+
+  const STATUS_LABEL = {
+    idle: '离线',
+    loading: '同步中',
+    online: '在线',
+    offline: '离线'
+  };
+
+  function renderSourceBadge(location) {
+    if (!dom.sourceBadge) return;
+    const settings = realSettings();
+    const enabled = Boolean(
+      location &&
+        location.id === 'earth' &&
+        settings.realWeather &&
+        settings.location
+    );
+    dom.sourceBadge.hidden = !enabled;
+    if (!enabled) return;
+    let status = state.realStatus;
+    if (status === 'idle') status = state.real ? 'online' : 'offline';
+    if (dom.sourceBadgeText) {
+      dom.sourceBadgeText.textContent = `${STATUS_LABEL[status]} · ${
+        providerInfo().name
+      }`;
+    }
+    dom.sourceBadge.dataset.status = status;
+  }
+
+  const EARTH_DAY_PALETTE = {
+    top: '#0d2038',
+    mid: '#2f6f9f',
+    low: '#a9d8ea',
+    horizon: '#123b2c',
+    accent: '#8fd8f5',
+    accent2: '#4fb0d8',
+    sunSize: '16vmax',
+    sunOpacity: 0.45,
+    sunX: '77%',
+    sunY: '17%',
+    ridgeBack: '#1d4a34',
+    ridgeMid: '#123024',
+    ridgeFront: '#081a13',
+    cloudHi: 'rgba(236, 248, 255, 0.56)'
+  };
+
+  const EARTH_NIGHT_PALETTE = {
+    top: '#04070f',
+    mid: '#0b1b30',
+    low: '#24455e',
+    horizon: '#050b10',
+    accent: '#9ccbe4',
+    accent2: '#5a8fae',
+    sunSize: '4.5vmax',
+    sunOpacity: 0.55,
+    sunX: '82%',
+    sunY: '14%',
+    ridgeBack: '#132a20',
+    ridgeMid: '#0a1812',
+    ridgeFront: '#040a08',
+    cloudHi: 'rgba(176, 209, 232, 0.34)',
+    cloudLo: 'rgba(9, 22, 34, 0.5)'
+  };
+
+  function earthTheme(isDay) {
+    return window.XenoTheme.buildTheme(
+      isDay ? EARTH_DAY_PALETTE : EARTH_NIGHT_PALETTE
+    );
+  }
+
+  const EARTH_RIDGE_DAY = {
+    ridgeBack: '#1d4a34',
+    ridgeMid: '#123024',
+    ridgeFront: '#081a13'
+  };
+  const EARTH_RIDGE_NIGHT = {
+    ridgeBack: '#132a20',
+    ridgeMid: '#0a1812',
+    ridgeFront: '#040a08'
+  };
+
+  const EARTH_SCENES = {
+    clear: {
+      day: {
+        top: '#08243f',
+        mid: '#2f86c4',
+        low: '#c8ebf8',
+        horizon: '#17452f',
+        accent: '#9fe4ff',
+        accent2: '#5db8e0',
+        sunSize: '24vmax',
+        sunOpacity: 0.66,
+        cloudHi: 'rgba(246, 252, 255, 0.52)',
+        cloudLo: 'rgba(72, 120, 150, 0.2)'
+      },
+      night: {
+        top: '#02040a',
+        mid: '#081326',
+        low: '#1d3854',
+        horizon: '#04090c',
+        accent: '#a8c8e8',
+        accent2: '#6690b8',
+        sunSize: '3.6vmax',
+        sunOpacity: 0.5,
+        stars: 0.95
+      }
+    },
+    partly: {
+      day: {
+        top: '#0c2236',
+        mid: '#4a7fa8',
+        low: '#c8dce8',
+        horizon: '#173b2c',
+        accent: '#a8d8ea',
+        accent2: '#6aaac6',
+        sunSize: '14vmax',
+        sunOpacity: 0.4
+      },
+      night: {
+        top: '#030711',
+        mid: '#0c1c30',
+        low: '#26445c',
+        horizon: '#050b0e',
+        accent: '#9cbcda',
+        accent2: '#5d84a4',
+        sunSize: '3vmax',
+        sunOpacity: 0.4,
+        stars: 0.7
+      }
+    },
+    cloudy: {
+      day: {
+        top: '#15212c',
+        mid: '#56718a',
+        low: '#b4c6d3',
+        horizon: '#1b2a2f',
+        accent: '#b9d0dc',
+        accent2: '#8aa6b6',
+        sunSize: '9vmax',
+        sunOpacity: 0.2
+      },
+      night: {
+        top: '#080d14',
+        mid: '#1b2a38',
+        low: '#3d5262',
+        horizon: '#080e11',
+        accent: '#93a9b8',
+        accent2: '#66808f',
+        sunSize: '2vmax',
+        sunOpacity: 0.28,
+        stars: 0.28
+      }
+    },
+    overcast: {
+      day: {
+        top: '#1b2228',
+        mid: '#4c5a66',
+        low: '#9aa8b2',
+        horizon: '#1a2226',
+        accent: '#b6c4cc',
+        accent2: '#8c9aa2',
+        sunSize: '6vmax',
+        sunOpacity: 0.1
+      },
+      night: {
+        top: '#0a0f13',
+        mid: '#1a242c',
+        low: '#36434c',
+        horizon: '#0a1013',
+        accent: '#8d9aa2',
+        accent2: '#64737c',
+        sunSize: '2vmax',
+        sunOpacity: 0.2,
+        stars: 0.12
+      }
+    },
+    rain: {
+      day: {
+        top: '#101b26',
+        mid: '#314b5f',
+        low: '#7d99aa',
+        horizon: '#14232a',
+        accent: '#8fb7c9',
+        accent2: '#5d8798',
+        sunSize: '4vmax',
+        sunOpacity: 0.08,
+        cloudHi: 'rgba(210, 228, 238, 0.4)',
+        cloudLo: 'rgba(18, 36, 48, 0.55)'
+      },
+      night: {
+        top: '#050a10',
+        mid: '#131f2a',
+        low: '#2b3d4a',
+        horizon: '#050b0e',
+        accent: '#7d9cae',
+        accent2: '#527486',
+        sunSize: '2vmax',
+        sunOpacity: 0.16,
+        stars: 0.08
+      }
+    },
+    storm: {
+      day: {
+        top: '#0a0d18',
+        mid: '#262c44',
+        low: '#5e6a88',
+        horizon: '#121622',
+        accent: '#a2a9d8',
+        accent2: '#6a7099',
+        sunSize: '3vmax',
+        sunOpacity: 0.05,
+        cloudHi: 'rgba(196, 202, 230, 0.34)',
+        cloudLo: 'rgba(12, 14, 26, 0.62)'
+      },
+      night: {
+        top: '#04050c',
+        mid: '#12151f',
+        low: '#2a3043',
+        horizon: '#05070c',
+        accent: '#8f96c4',
+        accent2: '#5b6188',
+        sunSize: '1.6vmax',
+        sunOpacity: 0.1,
+        stars: 0.18
+      }
+    },
+    snow: {
+      day: {
+        top: '#16222e',
+        mid: '#5b7186',
+        low: '#dbe8f2',
+        horizon: '#26343a',
+        accent: '#dceeff',
+        accent2: '#a8c4d6',
+        sunSize: '6vmax',
+        sunOpacity: 0.18,
+        cloudHi: 'rgba(244, 250, 255, 0.62)',
+        cloudLo: 'rgba(120, 140, 156, 0.34)'
+      },
+      night: {
+        top: '#070d14',
+        mid: '#1b2833',
+        low: '#4a5c6a',
+        horizon: '#0a1114',
+        accent: '#c3d8e6',
+        accent2: '#8ba4b4',
+        sunSize: '2vmax',
+        sunOpacity: 0.24,
+        stars: 0.36
+      }
+    },
+    fog: {
+      day: {
+        top: '#28313a',
+        mid: '#6d7c86',
+        low: '#c9d4da',
+        horizon: '#2b3439',
+        accent: '#d5e0e6',
+        accent2: '#a6b4bc',
+        sunSize: '8vmax',
+        sunOpacity: 0.12
+      },
+      night: {
+        top: '#0c1116',
+        mid: '#232d34',
+        low: '#4a565e',
+        horizon: '#0c1114',
+        accent: '#aab8c0',
+        accent2: '#7d8b93',
+        sunSize: '2vmax',
+        sunOpacity: 0.18,
+        stars: 0.15
+      }
+    },
+    haze: {
+      day: {
+        top: '#2b2617',
+        mid: '#6f6448',
+        low: '#cdbd8f',
+        horizon: '#2a2416',
+        accent: '#e6d29a',
+        accent2: '#b9a271',
+        sunSize: '10vmax',
+        sunOpacity: 0.26
+      },
+      night: {
+        top: '#120f08',
+        mid: '#2e2818',
+        low: '#5c5133',
+        horizon: '#12100a',
+        accent: '#c2ac78',
+        accent2: '#94815a',
+        sunSize: '2.4vmax',
+        sunOpacity: 0.3,
+        stars: 0.1
+      }
+    },
+    wind: {
+      day: {
+        top: '#142a2e',
+        mid: '#3f6f74',
+        low: '#b6d8d8',
+        horizon: '#16302c',
+        accent: '#a9dedd',
+        accent2: '#76b0ae',
+        sunSize: '12vmax',
+        sunOpacity: 0.32
+      },
+      night: {
+        top: '#060f11',
+        mid: '#152a2d',
+        low: '#2f4a4d',
+        horizon: '#060f10',
+        accent: '#8fbdbc',
+        accent2: '#659090',
+        sunSize: '2vmax',
+        sunOpacity: 0.26,
+        stars: 0.22
+      }
+    }
+  };
+
+  function weatherTheme(category, isDay) {
+    const scene = EARTH_SCENES[category] || EARTH_SCENES.cloudy;
+    const palette = scene[isDay ? 'day' : 'night'];
+    return window.XenoTheme.buildTheme(
+      Object.assign(
+        {},
+        isDay ? EARTH_RIDGE_DAY : EARTH_RIDGE_NIGHT,
+        palette
+      )
+    );
+  }
+
+  function realEffect(payload) {
+    if (window.XenoWeatherApi && window.XenoWeatherApi.effectForCode) {
+      return window.XenoWeatherApi.effectForCode(payload.code);
+    }
+    return 'clouds';
+  }
+
+  function mergeReal(location, payload) {
+    const settings = realSettings();
+    const place = settings.location;
+    const isDay = payload.isDay !== false;
+    const siteName = sciFiSiteName(place);
+    const category = payload.category || 'cloudy';
+    return Object.assign({}, location, {
+      real: true,
+      effect: payload.effect || realEffect(payload),
+      site: siteName || location.site,
+      siteEn: siteName ? `${place.name} OUTPOST` : location.siteEn,
+      theme: weatherTheme(category, isDay),
+      weatherCategory: category,
+      stars: isDay ? 0.04 : 0.92,
+      temp: payload.temp,
+      high: payload.high,
+      low: payload.low,
+      condition: {
+        label: payload.described.label,
+        icon: payload.described.icon,
+        detail: payload.detail
+      },
+      pressure: Number.isFinite(payload.pressure)
+        ? `${Math.round(payload.pressure)} hPa`
+        : '—',
+      wind: Number.isFinite(payload.wind) ? `${payload.wind.toFixed(1)} km/h` : '—',
+      visibility:
+        Number.isFinite(payload.visibility) && payload.visibility !== null
+          ? `${payload.visibility.toFixed(1)} km`
+          : '—',
+      localTime: payload.localTime || location.localTime,
+      coords: place
+        ? `${Math.abs(place.lat).toFixed(1)}°${place.lat >= 0 ? 'N' : 'S'} · ${Math.abs(
+            place.lon
+          ).toFixed(1)}°${place.lon >= 0 ? 'E' : 'W'}`
+        : location.coords,
+      placeName: place ? place.name : null,
+      summary: `真实观测：${payload.described.label}，${payload.detail}。`,
+      alert: {
+        title: `${place ? place.name : '地球'} · ${payload.described.label}`,
+        detail: `${payload.providerName || providerInfo().name} 实况 · ${
+          payload.detail
+        }`
+      }
+    });
+  }
+
+  function applyPlace(location) {
+    if (!location || location.id !== 'earth') return location;
+    const settings = realSettings();
+    const place = settings.location;
+    if (!place) return location;
+    const site = sciFiSiteName(place);
+    return Object.assign({}, location, {
+      site,
+      siteEn: `${place.name} OUTPOST`,
+      coords: `${Math.abs(place.lat).toFixed(1)}°${
+        place.lat >= 0 ? 'N' : 'S'
+      } · ${Math.abs(place.lon).toFixed(1)}°${place.lon >= 0 ? 'E' : 'W'}`,
+      placeName: place.name
+    });
+  }
+
+  function displayLocation(location) {
+    if (!location) return location;
+    const placed = applyPlace(location);
+    if (placed.id !== 'earth') return placed;
+    if (!realReady() || !state.real) return placed;
+    return mergeReal(placed, state.real);
+  }
+
+  function refreshBadgeIfEarth() {
+    const location = currentLocation();
+    if (location && location.id === 'earth') {
+      renderSourceBadge(displayLocation(location));
+    }
+  }
+
+  async function loadRealWeather(force) {
+    const settings = realSettings();
+    if (!settings.realWeather || !settings.location) {
+      state.real = null;
+      state.realError = null;
+      state.realStatus = 'idle';
+      refreshBadgeIfEarth();
+      return false;
+    }
+    const fresh =
+      state.real && Date.now() - state.real.updatedAt < 10 * 60 * 1000;
+    if (!force && fresh) {
+      state.realStatus = 'online';
+      refreshBadgeIfEarth();
+      return true;
+    }
+    if (state.realFetching) return null;
+
+    const provider = settings.provider || 'open-meteo';
+    const credentials = (settings.credentials || {})[provider] || {};
+    state.realFetching = true;
+    state.realStatus = 'loading';
+    refreshBadgeIfEarth();
+
+    try {
+      const payload = await window.XenoWeatherApi.fetchWeather(
+        settings.location.lat,
+        settings.location.lon,
+        { provider, credentials }
+      );
+      state.real = payload;
+      state.realError = null;
+      state.realStatus = 'online';
+      return true;
+    } catch (error) {
+      state.realError = error;
+      state.real = null;
+      state.realStatus = 'offline';
+      return false;
+    } finally {
+      state.realFetching = false;
+      refreshBadgeIfEarth();
+    }
+  }
+
+  /* ---------------------------------------------------------
+     Rendering
+     --------------------------------------------------------- */
+
+  function renderDots() {
+    dom.dots.innerHTML = LOCATIONS.map(
+      (location, index) => `
+        <button type="button" class="dot${index === state.index ? ' is-active' : ''}"
+          data-index="${index}"
+          aria-label="切换到 ${location.planet} · ${location.site}"
+          ${index === state.index ? 'aria-current="true"' : ''}></button>`
+    ).join('');
+  }
+
+  function matchesQuery(location, query) {
+    if (!query) return true;
+    const haystack = [
+      location.planet,
+      location.planetEn,
+      location.site,
+      location.siteEn,
+      location.coords,
+      location.custom ? '自定义' : ''
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(query);
+  }
+
+  function filteredLocations() {
+    const query = state.query.trim().toLowerCase();
+    return LOCATIONS.filter((location) => matchesQuery(location, query));
+  }
+
+
+  function syncCardIndexes() {
+    Array.from(dom.destGrid.querySelectorAll('.dest-card')).forEach((card, position) => {
+      const location = LOCATIONS.find((item) => item.id === card.dataset.id);
+      const label = card.querySelector('.dest-card__index');
+      if (!location || !label) return;
+      const value = `${String(position + 1).padStart(2, '0')} / ${location.planetEn}`;
+      const node = label.firstChild;
+      if (node && node.nodeType === 3) {
+        if (node.nodeValue !== value) node.nodeValue = value;
+      } else if (label.textContent !== value) {
+        label.textContent = value;
+      }
+    });
+  }
+
+  function renderDestinationCards() {
+    const query = state.query.trim();
+    const list = filteredLocations();
+    dom.searchEmpty.hidden = list.length > 0;
+
+    dom.destGrid.innerHTML = list
+      .map((location) => {
+        const active = location.id === currentLocation().id;
+        return `
+          <div class="dest-card${active ? ' is-active' : ''}" data-id="${location.id}"
+            role="button" tabindex="0"
+            aria-label="查看 ${location.planet} · ${location.site} 的天气"
+            style="--c1:${location.theme.top};--c2:${location.theme.mid};--c3:${location.theme.horizon};--c-accent:${location.theme.accent}">
+            <span class="dest-card__top">
+              <span class="dest-card__index">${location.index} / ${location.planetEn}${location.custom ? '<span class="dest-card__tag">自定义</span>' : ''}</span>
+              <span class="dest-card__temp">${formatTemp(location.temp)}</span>
+            </span>
+            <span class="dest-card__icon">${icon(location.condition.icon)}</span>
+            <span class="dest-card__bottom">
+              <span class="dest-card__planet">${location.planet}</span>
+              <span class="dest-card__site">${location.site}</span>
+            </span>
+            <button class="dest-card__info" type="button" data-science="${location.id}"
+              aria-label="查看 ${location.planet} 的行星档案">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4"></circle><path d="M12 11v5.4M12 7.6v.2"></path></svg>
+            </button>
+            <button class="dest-card__drag" type="button" data-drag="${location.id}"
+              aria-label="拖动 ${location.planet} 调整顺序，或用方向键移动">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="9" cy="7" r="1.5"></circle>
+                <circle cx="15" cy="7" r="1.5"></circle>
+                <circle cx="9" cy="12" r="1.5"></circle>
+                <circle cx="15" cy="12" r="1.5"></circle>
+                <circle cx="9" cy="17" r="1.5"></circle>
+                <circle cx="15" cy="17" r="1.5"></circle>
+              </svg>
+            </button>
+          </div>`;
+      })
+      .join('');
+
+    if (query && list.length && dom.destGrid.firstElementChild) {
+      dom.destGrid.firstElementChild.classList.add('is-first-match');
+    }
+  }
+
+  function setSortMode(enabled) {
+    state.sortMode = Boolean(enabled);
+    if (dom.destGrid) {
+      dom.destGrid.classList.toggle('is-sorting', state.sortMode);
+    }
+    const searchRow = document.querySelector('.search-row');
+    if (searchRow) searchRow.classList.toggle('is-sorting', state.sortMode);
+    if (dom.sortBar) dom.sortBar.hidden = !state.sortMode;
+    if (dom.openSort) {
+      dom.openSort.classList.toggle('is-active', state.sortMode);
+      const label = dom.openSort.querySelector('span');
+      if (label) {
+        const key = state.sortMode ? 'obs.done' : 'obs.sort';
+        label.textContent = window.XenoI18n
+          ? window.XenoI18n.t(key)
+          : state.sortMode
+            ? '完成'
+            : '排序';
+      }
+      dom.openSort.setAttribute(
+        'aria-pressed',
+        state.sortMode ? 'true' : 'false'
+      );
+    }
+    if (state.sortMode && state.query) {
+      state.query = '';
+      if (dom.search) dom.search.value = '';
+      if (dom.searchClear) dom.searchClear.hidden = true;
+    }
+    if (state.sortMode) renderDestinationCards();
+  }
+
+  function renderScience(location) {
+    const science = SCIENCE[location.id] || location.science;
+    dom.scienceTitle.textContent = `${location.planet} · 行星档案`;
+    dom.scienceTagline.textContent = science
+      ? science.tagline || ''
+      : '自定义观测站的资料由你填写。';
+
+    if (!science) {
+      dom.scienceBody.innerHTML = `
+        <div class="science-rows">
+          <div class="science-row"><span>类型</span><strong>自定义观测站</strong><small>不属于真实天体</small></div>
+          <div class="science-row"><span>坐标</span><strong>${location.coords}</strong><small></small></div>
+          <div class="science-row"><span>当前温度</span><strong>${formatTemp(location.temp)}</strong><small>自定义</small></div>
+          <div class="science-row"><span>最高 / 最低</span><strong>${formatTemp(location.high)} / ${formatTemp(location.low)}</strong><small>自定义</small></div>
+          <div class="science-row"><span>气压</span><strong>${location.pressure}</strong><small></small></div>
+          <div class="science-row"><span>重力</span><strong>${location.gravity}</strong><small></small></div>
+        </div>
+        <p class="science-source">这是自定义观测站，没有真实天文数据可供核对。</p>`;
+      return;
+    }
+
+    const rows = (science.rows || [])
+      .map(
+        (row) => `
+        <div class="science-row">
+          <span>${row[0]}</span>
+          <strong>${row[1]}</strong>
+          <small>${row[2] || ''}</small>
+        </div>`
+      )
+      .join('');
+
+    const atmosphere = science.atmosphere || [];
+    const atmosphereHtml = atmosphere.length
+      ? atmosphere
+          .map(
+            (item) => `
+          <div class="atmo-row">
+            <span>${item.label}</span>
+            <span class="atmo-bar"><i style="width:${Math.min(100, item.value)}%"></i></span>
+            <b>${item.value}%</b>
+          </div>`
+          )
+          .join('')
+      : '<p class="science-none">几乎无大气（接近真空）</p>';
+
+    const notes = (science.notes || [])
+      .map((note) => `<li>${note}</li>`)
+      .join('');
+
+    dom.scienceBody.innerHTML = `
+      <div class="science-head">
+        <span class="science-type">${science.type || ''}</span>
+        <h3>${science.name || location.planet}<small>${science.nameEn || location.planetEn}</small></h3>
+      </div>
+      <div class="science-rows">${rows}</div>
+      <section class="science-atmo">
+        <h4>主要大气成分</h4>
+        ${atmosphereHtml}
+      </section>
+      <ul class="science-notes">${notes}</ul>
+      <p class="science-source">数据来源：${science.source || 'NASA'}。页面中的天气、预警与时序均为虚构娱乐。</p>`;
+  }
+
+  function syncSelection() {
+    const location = currentLocation();
+    dom.stationIndex.textContent = location.index;
+    dom.stationTotal.textContent = pad2(LOCATIONS.length);
+
+    dom.dots.querySelectorAll('.dot').forEach((dot, index) => {
+      const active = index === state.index;
+      dot.classList.toggle('is-active', active);
+      if (active) {
+        dot.setAttribute('aria-current', 'true');
+      } else {
+        dot.removeAttribute('aria-current');
+      }
+    });
+
+    dom.destGrid.querySelectorAll('.dest-card').forEach((card) => {
+      const active = card.dataset.id === location.id;
+      card.classList.toggle('is-active', active);
+      if (active) {
+        card.setAttribute('aria-current', 'true');
+      } else {
+        card.removeAttribute('aria-current');
+      }
+    });
+
+    const nextLocation =
+      LOCATIONS[(state.index + 1 + LOCATIONS.length) % LOCATIONS.length];
+    dom.nextHint.textContent = nextLocation.planet;
+  }
+
+  function updateContent(location) {
+    dom.coords.textContent = location.coords;
+    dom.planetName.textContent = location.planet;
+    dom.siteName.textContent = location.site;
+    dom.placeEn.textContent = `${location.siteEn} / ${location.planetEn}`;
+    dom.conditionIcon.innerHTML = icon(location.condition.icon);
+    dom.conditionLabel.textContent = location.condition.label;
+    dom.conditionDetail.textContent = location.condition.detail;
+    dom.localTime.textContent = `${translateKey('hero.local', '')} ${
+      location.localTime
+    }`.trim();
+    dom.pressure.textContent = location.pressure;
+    dom.wind.textContent = location.wind;
+    dom.visibility.textContent = location.visibility;
+    dom.heroFact.textContent = location.fact;
+    dom.sideFact.textContent = location.fact;
+    dom.sheetPlace.textContent = `${location.planet} · ${location.site}`;
+    dom.alertTitle.textContent = location.alert.title;
+    dom.alertDetail.textContent = location.alert.detail;
+    dom.sheetFact.textContent = location.fact;
+
+    const isReal = Boolean(location.real);
+    renderSourceBadge(location);
+    dom.livePillText.textContent = window.XenoI18n
+      ? window.XenoI18n.t(isReal ? 'live.real' : 'live.sim')
+      : isReal
+        ? '真实实况'
+        : '模拟实况';
+    dom.forecastKicker.textContent = isReal
+      ? `REAL FORECAST · ${providerInfo().name}`
+      : 'NEXT 72 HOURS';
+    dom.panelFoot.textContent = isReal
+      ? window.XenoI18n.t('panel.footReal', { provider: providerInfo().name })
+      : window.XenoI18n.t('panel.foot');
+    dom.sheetCredit.hidden = !isReal;
+    dom.sheetNote.textContent = isReal
+      ? window.XenoI18n.t('sheet.realNote', { provider: providerInfo().name })
+      : window.XenoI18n.t('sheet.note');
+
+    document.title = `${location.planet} · ${location.site} — XenoWeather`;
+  }
+
+  function unitText(unit) {
+    const label = window.XenoI18n ? window.XenoI18n.t(`unit.${state.unit}`) : '';
+    return label || `${unitText(unit)}`;
+  }
+
+  function updateUnitUI() {
+    const unit = UNITS[state.unit];
+    dom.unitLabel.textContent = unit.label;
+    if (dom.unitHoverLabel) {
+      // Hover text only exists on pointer devices; append the symbol when the
+      // translated name lacks it (e.g. Chinese "开尔文" gets a trailing K).
+      const hover = unitText(unit);
+      dom.unitHoverLabel.textContent = hover.includes(unit.label)
+        ? hover
+        : `${hover} ${unit.label}`;
+    }
+    dom.unitToggle.setAttribute(
+      'aria-label',
+      `切换温度单位，当前为${unit.name}`
+    );
+    dom.sheetUnit.textContent = `${unitText(unit)}`;
+    dom.root.dataset.unit = state.unit;
+  }
+
+  function refreshTemperature(options) {
+    const opts = options || {};
+    const location = displayLocation(currentLocation());
+    const target = convertTemp(location.temp);
+    if (!Number.isFinite(target)) {
+      dom.tempValue.textContent = '—';
+      dom.highTemp.textContent = '—';
+      dom.lowTemp.textContent = '—';
+      return;
+    }
+    const previous =
+      opts.fromTemp !== undefined && opts.fromTemp !== null
+        ? opts.fromTemp
+        : state.displayedTemp === null
+          ? target
+          : state.displayedTemp;
+    state.displayedTemp = target;
+
+    dom.tempBlock.dataset.wide =
+      String(target).replace('-', '').length > 3 ? 'true' : 'false';
+    dom.tempMark.textContent = state.unit === 'k' ? '' : '°';
+    dom.tempUnit.textContent = state.unit === 'k' ? 'K' : '';
+    dom.tempBlock.setAttribute(
+      'aria-label',
+      `${location.planet} ${location.site} 当前温度 ${spokenTemp(location.temp)}`
+    );
+    if (dom.liveStatus) {
+      dom.liveStatus.textContent = `${location.planet} ${location.site}，${
+        location.condition.label
+      }，当前温度 ${spokenTemp(location.temp)}，最高 ${spokenTemp(
+        location.high
+      )}，最低 ${spokenTemp(location.low)}。`;
+    }
+
+    const duration = opts.animate === false || prefersReducedMotion ? 0 : 380;
+    const startCount = () => animateNumber(dom.tempValue, previous, target, duration);
+    if (opts.delayAnimation && duration) {
+      // Let the new theme paint first, then count up on a quiet frame.
+      requestAnimationFrame(() => requestAnimationFrame(startCount));
+    } else {
+      startCount();
+    }
+
+    dom.highTemp.textContent = formatTemp(location.high);
+    dom.lowTemp.textContent = formatTemp(location.low);
+  }
+
+  function animateNumber(element, from, to, duration) {
+    if (state.tempRaf) {
+      cancelAnimationFrame(state.tempRaf);
+      state.tempRaf = null;
+    }
+    if (!duration || from === to || prefersReducedMotion) {
+      element.textContent = String(to);
+      return;
+    }
+
+    const textNode =
+      element.firstChild && element.firstChild.nodeType === 3
+        ? element.firstChild
+        : null;
+    const paint = (number) => {
+      const rendered = String(number);
+      if (textNode) {
+        textNode.nodeValue = rendered;
+      } else {
+        element.textContent = rendered;
+      }
+    };
+
+    const start = performance.now();
+    const change = to - from;
+    let lastPaint = 0;
+    let value = Math.round(from);
+
+    const tick = (now) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = Math.round(from + change * eased);
+      // Touch the DOM at ~30fps and skip identical values: on a phone this
+      // halves the layout/paint work while the scene is re-rendering.
+      if (next !== value && (now - lastPaint >= 30 || progress >= 1)) {
+        value = next;
+        lastPaint = now;
+        paint(next);
+      }
+      if (progress < 1) {
+        state.tempRaf = requestAnimationFrame(tick);
+      } else {
+        state.tempRaf = null;
+      }
+    };
+
+    state.tempRaf = requestAnimationFrame(tick);
+  }
+
+  function renderForecastRows(container, limit, full) {
+    const days = state.forecast.slice(0, limit);
+    const allLows = state.forecast.map((day) => day.low);
+    const allHighs = state.forecast.map((day) => day.high);
+    const min = Math.min(...allLows);
+    const max = Math.max(...allHighs);
+    const span = Math.max(1, max - min);
+
+    container.classList.toggle('forecast-list--full', Boolean(full));
+    container.innerHTML = days
+      .map((day, index) => {
+        const lowPercent = ((day.low - min) / span) * 100;
+        const highPercent = ((day.high - min) / span) * 100;
+        const barWidth = Math.max(4, highPercent - lowPercent);
+        return `
+          <div class="forecast-row" title="${day.condition.label}，最高 ${spokenTemp(day.high)}，最低 ${spokenTemp(day.low)}">
+            <span class="forecast-row__day">
+              <strong>${dayLabel(day.date, index)}</strong>
+              <span>${subLabel(day.date, index)}</span>
+            </span>
+            <span class="forecast-row__weather">
+              <span class="forecast-row__icon">${icon(day.condition.icon)}</span>
+              <span class="forecast-row__condition">${day.condition.label}</span>
+            </span>
+            <span class="forecast-row__hi">${formatTemp(day.high)}</span>
+            <span class="forecast-row__bar" aria-hidden="true"><i style="left:${lowPercent.toFixed(
+              1
+            )}%;width:${barWidth.toFixed(1)}%"></i></span>
+            <span class="forecast-row__lo">${formatTemp(day.low)}</span>
+          </div>`;
+      })
+      .join('');
+  }
+
+  function smoothPath(points) {
+    if (!points.length) return '';
+    if (points.length === 1) {
+      return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+    }
+
+    let path = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const p0 = points[i - 1] || points[i];
+      const p1 = points[i];
+      const p2 = points[i + 1];
+      const p3 = points[i + 2] || p2;
+      const cp1x = p1.x + (p2.x - p0.x) / 6;
+      const cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp2x = p2.x - (p3.x - p1.x) / 6;
+      const cp2y = p2.y - (p3.y - p1.y) / 6;
+      path += ` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(
+        1
+      )},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+    }
+    return path;
+  }
+
+  function chartMarkup(days, opts) {
+    const config = opts || {};
+    if (!days.length) return '';
+    const W = config.width || 620;
+    const H = config.height || 176;
+    const padL = config.padL || 47;
+    const padR = 14;
+    const padT = config.padT || 19;
+    const padB = config.padB || 27;
+    const fontSize = config.fontSize || 14;
+    const labelSize = config.labelSize || 13;
+    const labels = config.labels || [0, 4, 9, 14];
+    const lows = days.map((day) => day.low);
+    const highs = days.map((day) => day.high);
+    const min = Math.min(...lows);
+    const max = Math.max(...highs);
+    const span = Math.max(1, max - min);
+    const stepX = (W - padL - padR) / Math.max(1, days.length - 1);
+    const x = (index) => padL + index * stepX;
+    const y = (value) => padT + ((max - value) / span) * (H - padT - padB);
+
+    const highPoints = days.map((day, index) => ({
+      x: x(index),
+      y: y(day.high)
+    }));
+    const lowPoints = days.map((day, index) => ({
+      x: x(index),
+      y: y(day.low)
+    }));
+
+    const highPath = smoothPath(highPoints);
+    const lowPath = smoothPath(lowPoints);
+    const areaPath = [
+      `M${highPoints.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' L')}`,
+      `L${lowPoints
+        .slice()
+        .reverse()
+        .map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`)
+        .join(' L')}`,
+      'Z'
+    ].join(' ');
+
+    const grid = [0, 0.5, 1]
+      .map((ratio) => {
+        const value = Math.round(max - ratio * span);
+        const lineY = y(value);
+        return `
+          <line x1="${padL}" y1="${lineY.toFixed(1)}" x2="${W - padR}" y2="${lineY.toFixed(
+            1
+          )}" stroke="rgba(255,255,255,.13)" stroke-width="1" stroke-dasharray="2 6"/>
+          <text x="0" y="${(lineY + fontSize * 0.3).toFixed(
+            1
+          )}" fill="rgba(255,248,239,.48)" font-size="${fontSize}" font-family="Segoe UI, sans-serif">${formatTemp(
+            value
+          )}</text>`;
+      })
+      .join('');
+
+    const xLabels = labels
+      .filter((index) => index < days.length)
+      .map(
+        (index) =>
+          `<text x="${x(index).toFixed(1)}" y="${
+            H - 5
+          }" fill="rgba(255,248,239,.45)" font-size="${labelSize}" text-anchor="middle" font-family="Segoe UI, sans-serif">${shortDate(
+            days[index].date
+          )}</text>`
+      )
+      .join('');
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="温度趋势：最高 ${spokenTemp(
+        max
+      )}，最低 ${spokenTemp(min)}">
+        <defs>
+          <linearGradient id="xeno-temp-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--accent)" stop-opacity=".24"/>
+            <stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        ${grid}
+        <path d="${areaPath}" fill="url(#xeno-temp-fill)"/>
+        <path d="${lowPath}" fill="none" stroke="color-mix(in srgb, var(--accent) 44%, transparent)" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="${highPath}" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="${highPoints[0].x.toFixed(1)}" cy="${highPoints[0].y.toFixed(
+          1
+        )}" r="3.2" fill="var(--accent)"/>
+        <circle cx="${lowPoints[0].x.toFixed(1)}" cy="${lowPoints[0].y.toFixed(
+          1
+        )}" r="2.4" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.2"/>
+        ${xLabels}
+      </svg>`;
+  }
+
+  function renderChart() {
+    dom.tempChart.innerHTML = chartMarkup(state.forecast, {
+      height: 176,
+      labels: [0, 4, 9, 14]
+    });
+  }
+
+  function measureListHeight() {
+    if (!dom.forecastList || dom.forecastList.hidden) return;
+    const height = dom.forecastList.offsetHeight;
+    if (height > 40) state.listHeight = height;
+  }
+
+  function panelWidth() {
+    const node = dom.panelBody || dom.forecastList || dom.panelChart;
+    const width = node ? node.clientWidth : 0;
+    return width > 80 ? Math.round(width) : 320;
+  }
+
+  function renderPanelChart() {
+    if (!dom.panelChart || !state.forecast.length) return;
+    const width = panelWidth();
+    const height = Math.max(120, state.listHeight || 150);
+    if (dom.panelBody) dom.panelBody.style.minHeight = `${height}px`;
+    dom.panelChart.style.height = `${height}px`;
+    dom.panelChart.innerHTML = chartMarkup(state.forecast.slice(0, 7), {
+      width,
+      height,
+      padT: 16,
+      padB: 24,
+      fontSize: 11,
+      labelSize: 11,
+      labels: [0, 3, 6]
+    });
+  }
+
+  function renderPanelView() {
+    const isChart = state.panelView === 'chart';
+    if (dom.forecastList) dom.forecastList.hidden = isChart;
+    if (dom.panelChart) dom.panelChart.hidden = !isChart;
+    if (dom.panelViews) {
+      dom.panelViews.querySelectorAll('[data-view]').forEach((button) => {
+        button.classList.toggle(
+          'is-active',
+          button.dataset.view === state.panelView
+        );
+        button.setAttribute(
+          'aria-pressed',
+          button.dataset.view === state.panelView ? 'true' : 'false'
+        );
+      });
+    }
+    if (isChart) {
+      renderPanelChart();
+    } else {
+      measureListHeight();
+      if (dom.panelBody && state.listHeight) {
+        dom.panelBody.style.minHeight = `${state.listHeight}px`;
+      }
+    }
+  }
+
+  function syncPanelButtons() {
+    if (!dom.panelViews) return;
+    dom.panelViews.querySelectorAll('[data-view]').forEach((button) => {
+      const active = button.dataset.view === state.panelView;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function switchPanelView(next) {
+    if (!next || next === state.panelView) return;
+    if (state.panelView === 'list') measureListHeight();
+    state.panelView = next;
+    syncPanelButtons();
+    renderPanelView();
+  }
+
+  function updateSheetMeta() {
+    const location = displayLocation(currentLocation());
+    const first = state.forecast[0];
+    const last = state.forecast[state.forecast.length - 1];
+    dom.sheetPlace.textContent = `${location.planet} · ${location.site}`;
+    dom.sheetUnit.textContent = unitText(UNITS[state.unit]);
+    if (first && last) {
+      dom.sheetRange.textContent = `${shortDate(first.date)} — ${shortDate(
+        last.date
+      )}`;
+    }
+    dom.alertTitle.textContent = location.alert.title;
+    dom.alertDetail.textContent = location.alert.detail;
+    dom.sheetFact.textContent = location.fact;
+    dom.sheetCredit.hidden = !location.real;
+  }
+
+  function writeHash(id) {
+    if (window.location.protocol === 'file:') return;
+    try {
+      window.history.replaceState(null, '', `#${id}`);
+    } catch (error) {
+      /* History can be restricted in embedded or local previews. */
+    }
+  }
+
+  function updateAll(options) {
+    const opts = options || {};
+    const base = currentLocation();
+    const location = displayLocation(base);
+    const usingReal = Boolean(
+      location.real && state.real && base.id === 'earth'
+    );
+
+    state.forecast = usingReal ? buildRealForecast(state.real) : buildForecast(base);
+
+    dom.body.dataset.id = location.id;
+    dom.body.dataset.effect = location.effect;
+    dom.body.dataset.terrain = location.terrain;
+    dom.body.dataset.orb = location.orb;
+    dom.body.dataset.weather = location.weatherCategory || '';
+
+    applyTheme(location);
+    applyTerrain(location);
+    updateContent(location);
+    updateUnitUI();
+    syncSelection();
+    refreshTemperature({
+      animate: opts.initial ? false : true,
+      fromTemp: opts.fromTemp,
+      delayAnimation: Boolean(opts.delayAnimation)
+    });
+
+    renderForecastRows(dom.forecastList, 3, false);
+    if (state.panelView === 'list') measureListHeight();
+    renderPanelView();
+    updateSheetMeta();
+
+    // The visible frame is already complete; the 15-day sheet, the cards and
+    // the particle system are rebuilt on the next tick so the switch paints
+    // in a single frame instead of stalling mid-transition.
+    window.clearTimeout(state.deferredTimer);
+    state.deferredTimer = window.setTimeout(() => {
+      // Rebuilding the 15 hidden destination cards and the sheet chart is the
+      // most expensive part of a switch; only do it when those views are open.
+      if (dom.sheet && dom.sheet.open) {
+        renderForecastRows(dom.forecastListFull, 15, true);
+        renderChart();
+      }
+      if (dom.destinations && dom.destinations.open) {
+        renderDestinationCards();
+      }
+      if (state.sky && state.lastEffect !== location.effect) {
+        state.lastEffect = location.effect;
+        state.sky.setMode(location.effect, { stars: location.stars });
+      }
+    }, 260);
+
+    if (!opts.skipHash) {
+      writeHash(location.id);
+    }
+  }
+
+  function flashScene() {
+    dom.sceneFlash.classList.remove('is-active');
+    void dom.sceneFlash.offsetWidth;
+    dom.sceneFlash.classList.add('is-active');
+    window.setTimeout(() => dom.sceneFlash.classList.remove('is-active'), 90);
+  }
+
+
+  function crossfadeScene() {
+    const scene = document.getElementById('scene');
+    if (!scene || prefersReducedMotion) return;
+    const clone = scene.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.querySelectorAll('canvas').forEach((canvas) => canvas.remove());
+    const sourceNodes = [scene].concat(Array.from(scene.querySelectorAll('*')));
+    const targetNodes = [clone].concat(Array.from(clone.querySelectorAll('*')));
+    const props = [
+      'background-image',
+      'background-color',
+      'opacity',
+      'filter',
+      'transform',
+      'mix-blend-mode',
+      'clip-path',
+      'border-radius',
+      'width',
+      'height',
+      'left',
+      'top',
+      'right',
+      'bottom',
+      'position',
+      'z-index'
+    ];
+    sourceNodes.forEach((node, index) => {
+      const target = targetNodes[index];
+      if (!target) return;
+      const computed = getComputedStyle(node);
+      props.forEach((prop) => {
+        target.style.setProperty(prop, computed.getPropertyValue(prop));
+      });
+    });
+    clone.style.position = 'fixed';
+    clone.style.inset = '0';
+    clone.style.zIndex = '3';
+    clone.style.pointerEvents = 'none';
+    clone.style.transition = 'opacity 0.35s ease';
+    scene.appendChild(clone);
+    requestAnimationFrame(() => {
+      clone.style.opacity = '0';
+    });
+    window.setTimeout(() => clone.remove(), 420);
+  }
+
+  function selectLocation(id, options) {
+    const opts = options || {};
+    const nextIndex = LOCATIONS.findIndex((location) => location.id === id);
+    if (nextIndex < 0 || nextIndex === state.index) return;
+
+    state.index = nextIndex;
+    dom.body.classList.remove('is-entering');
+
+
+
+    const fromTemp = state.displayedTemp;
+    // No count-up or content fade on station switches: both read as flicker
+    // on WebView, so the new station is painted in a single frame.
+    updateAll({ skipHash: opts.skipHash, delayAnimation: true });
+
+
+
+    if (currentLocation().id === 'earth') {
+      const settings = realSettings();
+      if (settings.realWeather && settings.location) {
+        loadRealWeather(false).then((ok) => {
+          if (currentLocation().id === 'earth') {
+            updateAll({ skipHash: true, fromTemp });
+            if (ok === false) {
+              const reason =
+                state.realError && state.realError.message
+                  ? state.realError.message
+                  : '未知原因';
+              showToast(`真实天气失败：${reason}`);
+            }
+          }
+        });
+      }
+    }
+  }
+
+  function updateUnit() {
+    const order = ['c', 'f', 'k'];
+    const nextIndex = (order.indexOf(state.unit) + 1) % order.length;
+    state.unit = order[nextIndex];
+    updateUnitUI();
+    refreshTemperature({ animate: true });
+    renderForecastRows(dom.forecastList, 3, false);
+    renderForecastRows(dom.forecastListFull, 15, true);
+    renderChart();
+    renderPanelView();
+    updateSheetMeta();
+    renderDestinationCards();
+
+    try {
+      window.localStorage.setItem('xeno-unit', state.unit);
+    } catch (error) {
+      /* Storage can be unavailable on file:// or private windows. */
+    }
+
+    showToast(`已切换为${UNITS[state.unit].name} · 温度已换算`);
+  }
+
+  function applyOrder(ids, options) {
+    const opts = options || {};
+    window.XenoStore.setOrder(ids);
+    const currentId = currentLocation().id;
+    rebuildLocations();
+    const found = LOCATIONS.findIndex((location) => location.id === currentId);
+    state.index = found >= 0 ? found : 0;
+    if (opts.repaint !== false) renderDots();
+    // A drag already reordered the cards in the DOM; rebuilding them here made
+    // every icon re-rasterise right after the drop.
+    if (opts.rerender !== false) {
+      renderDestinationCards();
+    }
+    syncSelection();
+    // Repainting the page while the dialog's blurred backdrop is on screen made
+    // the whole panel flash on Android. A pure reorder does not change what the
+    // page shows, so skip the full repaint then.
+    if (opts.repaint !== false) updateAll({ skipHash: true });
+  }
+
+  function renderCustomSummary() {
+    const hint = $('#custom-hint');
+    if (!hint) return;
+    const custom = window.XenoStore.getCustom();
+    hint.textContent = custom.length
+      ? `已创建 ${custom.length} 个自定义观测站，只有它们可以删除。`
+      : '固定观测站不可删除，自定义观测站可随时编辑或删除。';
+  }
+
+  window.xenoToast = showToast;
+  window.xenoStaggerIn = staggerIn;
+  window.xenoCloseDialog = closeDialog;
+
+  function showToast(message) {
+    dom.toast.textContent = message;
+    dom.toast.classList.add('is-visible');
+    window.clearTimeout(state.toastTimer);
+    state.toastTimer = window.setTimeout(() => {
+      dom.toast.classList.remove('is-visible');
+    }, 2300);
+  }
+
+  function syncLock() {
+    const open = Boolean(document.querySelector('dialog[open]'));
+    dom.body.classList.toggle('is-locked', open);
+  }
+
+  function openDialog(dialog) {
+    if (!dialog || dialog.open) {
+      // Re-opening during the closing fade: just cancel the fade.
+      if (dialog && dialog.classList.contains('is-closing')) {
+        dialog.classList.remove('is-closing');
+      }
+      return;
+    }
+    dialog.showModal();
+    dom.body.classList.add('is-locked');
+    if (dialog === dom.destinations) {
+      staggerIn(dom.destGrid, '.dest-card', { step: 18, limit: 15 });
+    } else if (dialog === dom.sheet) {
+      staggerIn(dialog.querySelector('.forecast-list'), '.forecast-row', {
+        step: 16,
+        limit: 15
+      });
+    }
+  }
+
+
+  // Reveals list rows one after another. Only opacity/transform animate, so the
+  // cost stays on the compositor and the rows never reflow.
+  function staggerIn(container, selector, options) {
+    if (!container) return;
+    const opts = options || {};
+    if (prefersReducedMotion) return;
+    const items = Array.from(container.querySelectorAll(selector));
+    const limit = opts.limit || items.length;
+    const step = opts.step || 22;
+    items.slice(0, limit).forEach((item, index) => {
+      if (item.dataset.staggered === 'true') return;
+      item.dataset.staggered = 'true';
+      item.classList.add('list-enter');
+      item.style.animationDelay = `${index * step}ms`;
+      item.addEventListener(
+        'animationend',
+        () => {
+          item.classList.remove('list-enter');
+          item.style.animationDelay = '';
+          delete item.dataset.staggered;
+        },
+        { once: true }
+      );
+    });
+  }
+
+  function animateDialogOut(dialog) {
+    if (!dialog || !dialog.open) return;
+    if (dialog.classList.contains('is-closing')) return;
+    dialog.classList.add('is-closing');
+    const duration = parseFloat(getComputedStyle(dialog).animationDuration) || 0;
+    if (!duration) {
+      dialog.classList.remove('is-closing');
+      dialog.close();
+      return;
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      // If something re-opened it while the fade ran, leave it alone.
+      if (!dialog.classList.contains('is-closing')) return;
+      dialog.classList.remove('is-closing');
+      dialog.close();
+    };
+    dialog.addEventListener('animationend', finish, { once: true });
+    window.setTimeout(finish, 150);
+  }
+
+  function closeDialog(dialog) {
+    if (!dialog || !dialog.open) return;
+    animateDialogOut(dialog);
+  }
+
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        const button = event.target.closest('.close-btn');
+        if (!button) return;
+        const dialog = button.closest('dialog');
+        if (!dialog || !dialog.open) return;
+        event.preventDefault();
+        closeDialog(dialog);
+      },
+      { passive: false }
+    );
+
+  function bindGridSort() {
+    let drag = null;
+
+    function removeDragListeners() {
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('pointercancel', onPointerUp);
+    }
+
+    function finishDrag() {
+      if (!drag) return;
+      const card = drag.card;
+      removeDragListeners();
+      card.style.transform = '';
+      card.classList.remove('is-dragging');
+      dom.destGrid.classList.remove('is-dragging');
+      const ids = [...dom.destGrid.querySelectorAll('.dest-card')].map(
+        (item) => item.dataset.id
+      );
+      drag = null;
+      applyOrder(ids, { rerender: false, repaint: false });
+      // Showing a toast here repaints the area right under the dialog's
+      // backdrop blur, which flashed on Android. Defer it until the list closes.
+      state.orderSaved = true;
+    }
+
+    function onPointerMove(event) {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      if (event.cancelable) event.preventDefault();
+      const cards = [...dom.destGrid.querySelectorAll('.dest-card')].filter(
+        (item) => item !== drag.card
+      );
+      let before = null;
+      for (const card of cards) {
+        const rect = card.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const inRow = event.clientY >= rect.top && event.clientY <= rect.bottom;
+        if (event.clientY < rect.top || (inRow && event.clientX < centerX)) {
+          before = card;
+          break;
+        }
+      }
+      if (before) {
+        if (drag.card.nextElementSibling !== before) {
+          dom.destGrid.insertBefore(drag.card, before);
+          syncCardIndexes();
+        }
+      } else if (dom.destGrid.lastElementChild !== drag.card) {
+        dom.destGrid.appendChild(drag.card);
+        syncCardIndexes();
+      }
+
+      // Follow the pointer using the card's real layout box. The current
+      // translate is subtracted instead of clearing it, so dragging does not
+      // force an extra layout/repaint on every pointermove (Android flicker).
+      const box = drag.card.getBoundingClientRect();
+      const baseLeft = box.left - drag.dx;
+      const baseTop = box.top - drag.dy;
+      drag.dx = event.clientX - drag.offsetX - baseLeft;
+      drag.dy = event.clientY - drag.offsetY - baseTop;
+      drag.card.style.transform = `translate(${drag.dx}px, ${drag.dy}px)`;
+    }
+
+    function onPointerUp(event) {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      finishDrag();
+    }
+
+    dom.destGrid.addEventListener('pointerdown', (event) => {
+      if (!state.sortMode) return;
+      const handle = event.target.closest('[data-drag]');
+      if (!handle) return;
+      const card = handle.closest('.dest-card');
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      drag = {
+        card,
+        handle,
+        pointerId: event.pointerId,
+        offsetX: event.clientX - rect.left,
+        offsetY: event.clientY - rect.top,
+        dx: 0,
+        dy: 0
+      };
+      card.classList.add('is-dragging');
+      dom.destGrid.classList.add('is-dragging');
+      document.addEventListener('pointermove', onPointerMove, {
+        passive: false
+      });
+      document.addEventListener('pointerup', onPointerUp);
+      document.addEventListener('pointercancel', onPointerUp);
+      if (event.cancelable) event.preventDefault();
+    });
+
+    dom.destGrid.addEventListener('keydown', (event) => {
+      if (!state.sortMode) return;
+      if (
+        event.key !== 'ArrowUp' &&
+        event.key !== 'ArrowDown' &&
+        event.key !== 'ArrowLeft' &&
+        event.key !== 'ArrowRight'
+      ) {
+        return;
+      }
+      const handle = event.target.closest('[data-drag]');
+      if (!handle) return;
+      event.preventDefault();
+      const card = handle.closest('.dest-card');
+      const ids = LOCATIONS.map((location) => location.id);
+      const direction =
+        event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+      const next = window.XenoStore.moveStation(ids, card.dataset.id, direction);
+      if (next.join() === ids.join()) return;
+      const focusId = card.dataset.id;
+      applyOrder(next);
+      const moved = dom.destGrid.querySelector(
+        `.dest-card[data-id="${focusId}"] [data-drag]`
+      );
+      if (moved) moved.focus();
+    });
+  }
+
+  function openScienceFor(location) {
+    renderScience(location);
+    openDialog(dom.scienceDialog);
+  }
+
+  function bindEvents() {
+    dom.unitToggle.addEventListener('click', updateUnit);
+
+    dom.prev.addEventListener('click', () => {
+      const previous =
+        LOCATIONS[(state.index - 1 + LOCATIONS.length) % LOCATIONS.length];
+      selectLocation(previous.id);
+    });
+
+    dom.next.addEventListener('click', () => {
+      const next = LOCATIONS[(state.index + 1) % LOCATIONS.length];
+      selectLocation(next.id);
+    });
+
+    dom.openSettings.addEventListener('click', () => {
+      if (window.XenoSettings) window.XenoSettings.open();
+    });
+
+    dom.openDestinations.addEventListener('click', () => {
+      if (state.sortMode) setSortMode(false);
+      renderDestinationCards();
+      openDialog(dom.destinations);
+    });
+    dom.closeDestinations.addEventListener('click', () => {
+      closeDialog(dom.destinations);
+    });
+
+    // Leaving the list (close button, Esc, backdrop click or picking a
+    // station) always ends sorting mode, so it never reopens half-sorted.
+    dom.destinations.addEventListener('close', () => {
+      if (state.sortMode) setSortMode(false);
+      // Defer the dot rebuild and the toast: doing them inside the close event
+      // held up the dialog teardown and made closing feel slow.
+      window.setTimeout(() => {
+        renderDots();
+        if (state.orderSaved) {
+          state.orderSaved = false;
+          showToast(
+            window.XenoI18n ? window.XenoI18n.t('toast.orderSaved') : '顺序已保存'
+          );
+        }
+      }, 0);
+    });
+
+    dom.search.addEventListener('input', (event) => {
+      state.query = event.target.value;
+      dom.searchClear.hidden = !state.query;
+      renderDestinationCards();
+    });
+
+    dom.searchClear.addEventListener('click', () => {
+      state.query = '';
+      dom.search.value = '';
+      dom.searchClear.hidden = true;
+      renderDestinationCards();
+      dom.search.focus();
+    });
+
+    dom.search.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const first = dom.destGrid.querySelector('.dest-card');
+      if (first) {
+        selectLocation(first.dataset.id);
+        closeDialog(dom.destinations);
+      }
+    });
+
+    dom.destGrid.addEventListener('click', (event) => {
+      if (state.sortMode) return;
+      const info = event.target.closest('[data-science]');
+      if (info) {
+        const location = LOCATIONS.find((item) => item.id === info.dataset.science);
+        if (location) openScienceFor(location);
+        return;
+      }
+      const card = event.target.closest('.dest-card');
+      if (!card) return;
+      selectLocation(card.dataset.id);
+      closeDialog(dom.destinations);
+    });
+
+    dom.destGrid.addEventListener('keydown', (event) => {
+      if (state.sortMode) return;
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const card = event.target.closest('.dest-card');
+      if (!card) return;
+      event.preventDefault();
+      selectLocation(card.dataset.id);
+      closeDialog(dom.destinations);
+    });
+
+    dom.openSort.addEventListener('click', () => {
+      setSortMode(!state.sortMode);
+    });
+
+    bindGridSort();
+    bindSheetDrag();
+
+    dom.panelViews.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-view]');
+      if (!button) return;
+      switchPanelView(button.dataset.view);
+    });
+
+    dom.resetOrder.addEventListener('click', () => {
+      window.XenoStore.resetOrder();
+      rebuildLocations();
+      renderDots();
+      renderDestinationCards();
+      syncSelection();
+      updateAll({ skipHash: true });
+      showToast(
+        window.XenoI18n ? window.XenoI18n.t('toast.reset') : '已恢复默认排序'
+      );
+    });
+
+    dom.closeScience.addEventListener('click', () => {
+      closeDialog(dom.scienceDialog);
+    });
+
+    dom.openScience.addEventListener('click', () => {
+      openScienceFor(displayLocation(currentLocation()));
+    });
+
+    [dom.openSheet, dom.openSheetCta].forEach((button) => {
+      button.addEventListener('click', () => {
+        // The 15-day list and chart are rebuilt lazily now, so paint them
+        // right before the sheet becomes visible.
+        renderForecastRows(dom.forecastListFull, 15, true);
+        renderChart();
+        updateSheetMeta();
+        openDialog(dom.sheet);
+      });
+    });
+
+    if (dom.closeSheet) {
+      dom.closeSheet.addEventListener('click', () => {
+        closeSheetAnimated();
+      });
+      // Fire on pointerdown as well: Chromium waits ~35ms before dispatching
+      // click on touch, which made closing feel slow.
+      dom.closeSheet.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        closeSheetAnimated();
+      });
+    }
+
+    if (dom.sheet) {
+      dom.sheet.addEventListener('cancel', (event) => {
+        event.preventDefault();
+        closeSheetAnimated();
+      });
+    }
+
+    const dialogs = [
+      dom.destinations,
+      dom.sheet,
+      dom.scienceDialog,
+      $('#station-editor-dialog'),
+      $('#settings-dialog')
+    ].filter(Boolean);
+
+    dialogs.forEach((dialog) => {
+      dialog.addEventListener('close', syncLock);
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) closeDialog(dialog);
+      });
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (document.querySelector('dialog[open]')) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const direction = event.key === 'ArrowRight' ? 1 : -1;
+      const next =
+        LOCATIONS[(state.index + direction + LOCATIONS.length) % LOCATIONS.length];
+      selectLocation(next.id);
+    });
+
+    window.addEventListener('hashchange', () => {
+      const id = window.location.hash.replace('#', '');
+      if (!id || id === currentLocation().id) return;
+      if (LOCATIONS.some((location) => location.id === id)) {
+        selectLocation(id, { skipHash: true });
+      }
+    });
+
+    let swipeStart = null;
+    const hero = $('#hero');
+    hero.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      swipeStart = { x: event.clientX, y: event.clientY };
+    });
+    hero.addEventListener('pointerup', (event) => {
+      if (!swipeStart) return;
+      const dx = event.clientX - swipeStart.x;
+      const dy = event.clientY - swipeStart.y;
+      swipeStart = null;
+      if (document.querySelector('dialog[open]')) return;
+      if (Math.abs(dx) < 58 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      const direction = dx < 0 ? 1 : -1;
+      const next =
+        LOCATIONS[(state.index + direction + LOCATIONS.length) % LOCATIONS.length];
+      selectLocation(next.id);
+    });
+    hero.addEventListener('pointercancel', () => {
+      swipeStart = null;
+    });
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (state.panelView === 'list') measureListHeight();
+        if (state.panelView === 'chart') renderPanelChart();
+        if (dom.panelBody && state.listHeight) {
+          dom.panelBody.style.minHeight = `${state.listHeight}px`;
+        }
+      }, 200);
+    });
+
+    bindWindowControls();
+    bindAndroidBridge();
+
+    document.addEventListener('xeno:language-changed', () => {
+      updateUnitUI();
+      renderDestinationCards();
+      if (window.XenoStationEditor) window.XenoStationEditor.refresh();
+      updateAll({ skipHash: true });
+      const location = displayLocation(currentLocation());
+      if (dom.livePillText) {
+        dom.livePillText.textContent = window.XenoI18n
+          ? window.XenoI18n.t(location.real ? 'live.real' : 'live.sim')
+          : dom.livePillText.textContent;
+      }
+    });
+
+    document.addEventListener('xeno:stations-changed', () => {
+      const id = currentLocation() ? currentLocation().id : null;
+      rebuildLocations();
+      const found = id
+        ? LOCATIONS.findIndex((location) => location.id === id)
+        : -1;
+      state.index = found >= 0 ? found : 0;
+      renderDots();
+      renderDestinationCards();
+      if (window.XenoStationEditor) window.XenoStationEditor.refresh();
+      renderCustomSummary();
+      updateAll({ skipHash: true });
+      showToast(
+        window.XenoI18n
+          ? window.XenoI18n.t('toast.stationsUpdated')
+          : '观测站已更新'
+      );
+    });
+
+    document.addEventListener('xeno:settings-changed', () => {
+      state.real = null;
+      state.realError = null;
+      updateAll({ skipHash: true });
+      loadRealWeather(true).then((ok) => {
+        updateAll({ skipHash: true });
+        if (ok === null) return;
+        const reason =
+          state.realError && state.realError.message
+            ? state.realError.message
+            : '';
+        document.dispatchEvent(
+          new CustomEvent('xeno:weather-status', {
+            detail: {
+              ok,
+              status: state.realStatus,
+              message: reason,
+              provider: providerInfo().name
+            }
+          })
+        );
+        if (ok === false && currentLocation().id === 'earth' && reason) {
+          showToast(`真实天气失败：${reason}`);
+        }
+      });
+    });
+  }
+
+  function readInitialState() {
+    const hash = window.location.hash.replace('#', '');
+    const index = LOCATIONS.findIndex((location) => location.id === hash);
+    if (index >= 0) state.index = index;
+
+    try {
+      const storedUnit = window.localStorage.getItem('xeno-unit');
+      if (storedUnit && UNITS[storedUnit]) state.unit = storedUnit;
+    } catch (error) {
+      /* Storage can be unavailable on file:// or private windows. */
+    }
+  }
+
+  function bindWindowControls() {
+    if (!window.xenoWindow || !dom.windowControls) return;
+    const controls = dom.windowControls;
+    controls.hidden = false;
+    dom.body.classList.add('is-desktop');
+    // The buttons only appear while the pointer is over the top-right corner,
+    // and they hide again on any window resize (maximise / restore).
+    const show = () => controls.classList.add('is-visible');
+    const hide = () => controls.classList.remove('is-visible');
+    controls.addEventListener('pointerenter', show);
+    controls.addEventListener('pointerleave', hide);
+    controls.addEventListener('focusin', show);
+    controls.addEventListener('focusout', hide);
+    window.addEventListener('resize', hide);
+    window.addEventListener('blur', hide);
+    const min = $('#win-min');
+    const max = $('#win-max');
+    const close = $('#win-close');
+    if (min) {
+      min.addEventListener('click', () => {
+        hide();
+        window.xenoWindow.minimize();
+      });
+    }
+    if (max) {
+      max.addEventListener('click', () => {
+        hide();
+        window.xenoWindow.toggleMaximize();
+      });
+    }
+    const full = $('#win-full');
+    const setFullscreenState = (on) => {
+      document.body.classList.toggle('is-fullscreen', Boolean(on));
+      if (full) {
+        full.setAttribute('title', on ? '退出全屏' : '全屏');
+        full.setAttribute('aria-label', on ? '退出全屏' : '全屏');
+      }
+    };
+    if (full) {
+      full.addEventListener('click', () => {
+        hide();
+        window.xenoWindow.toggleFullscreen().then(setFullscreenState);
+      });
+    }
+    if (window.xenoWindow && window.xenoWindow.onFullscreenChanged) {
+      window.xenoWindow.onFullscreenChanged(setFullscreenState);
+    }
+    if (close) close.addEventListener('click', () => window.xenoWindow.close());
+  }
+
+
+  function closeSheetAnimated() {
+    if (!dom.sheet || !dom.sheet.open) return;
+    if (dom.sheet.classList.contains('is-closing')) return;
+    dom.sheet.classList.add('is-closing');
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      dom.sheet.classList.remove('is-closing');
+      if (dom.sheet.open) dom.sheet.close();
+    };
+    dom.sheet.addEventListener('animationend', done, { once: true });
+    window.setTimeout(done, 190);
+  }
+
+  function bindSheetDrag() {
+    if (!dom.sheet) return;
+    const grab = dom.sheet.querySelector('.sheet__grab');
+    if (!grab) return;
+    let startY = 0;
+    let dy = 0;
+    let pointerId = null;
+
+    const begin = (event) => {
+      if (!dom.sheet.open) return;
+      pointerId = event.pointerId;
+      startY = event.clientY;
+      dy = 0;
+      dom.sheet.classList.add('is-dragging');
+      try {
+        grab.setPointerCapture(event.pointerId);
+      } catch (error) {
+        /* ignore */
+      }
+      if (event.cancelable) event.preventDefault();
+    };
+
+    const move = (event) => {
+      if (pointerId === null || event.pointerId !== pointerId) return;
+      dy = Math.max(0, event.clientY - startY);
+      dom.sheet.style.transform = `translateY(${dy}px)`;
+    };
+
+    const end = (event) => {
+      if (pointerId === null) return;
+      if (event && event.pointerId !== pointerId) return;
+      const height = dom.sheet.getBoundingClientRect().height || 500;
+      const shouldClose = dy > Math.max(80, height * 0.16);
+      dom.sheet.classList.remove('is-dragging');
+      dom.sheet.style.transform = '';
+      if (shouldClose) closeDialog(dom.sheet);
+      try {
+        grab.releasePointerCapture(pointerId);
+      } catch (error) {
+        /* ignore */
+      }
+      pointerId = null;
+      dy = 0;
+    };
+
+    grab.addEventListener('pointerdown', begin);
+    grab.addEventListener('pointermove', move);
+    grab.addEventListener('pointerup', end);
+    grab.addEventListener('pointercancel', end);
+  }
+
+  function bindAndroidBridge() {
+    if (!window.xenoAndroid) return;
+    const sync = () => {
+      try {
+        window.xenoAndroid.setDialogOpen(Boolean(document.querySelector('dialog[open]')));
+      } catch (error) {
+        /* ignore */
+      }
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['open']
+    });
+    sync();
+    window.__xenoCloseTopDialog = () => {
+      const dialogs = Array.from(document.querySelectorAll('dialog[open]'));
+      const top = dialogs[dialogs.length - 1];
+      if (!top) return false;
+      top.close();
+      sync();
+      return true;
+    };
+  }
+  function init() {
+    if (window.XenoI18n) window.XenoI18n.init();
+    rebuildLocations();
+    readInitialState();
+    renderDots();
+    renderDestinationCards();
+    renderCustomSummary();
+
+    if (window.XenoSky && dom.canvas) {
+      state.sky = new window.XenoSky(dom.canvas);
+      // Pause the backdrop canvas while the page moves, resume when it settles.
+      let scrollTimer = null;
+      const onScroll = () => {
+        if (state.sky) state.sky.pausedByScroll = true;
+        dom.body.classList.add('is-scrolling');
+        window.clearTimeout(scrollTimer);
+        scrollTimer = window.setTimeout(() => {
+          if (state.sky) state.sky.pausedByScroll = false;
+          dom.body.classList.remove('is-scrolling');
+        }, 140);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+    }
+
+    updateAll({ initial: true });
+    bindEvents();
+    syncLock();
+
+    if (window.XenoStationEditor) window.XenoStationEditor.init();
+    if (window.XenoSettings) window.XenoSettings.init();
+
+    const settings = realSettings();
+    if (
+      currentLocation().id === 'earth' &&
+      settings.realWeather &&
+      settings.location
+    ) {
+      loadRealWeather(false).then((ok) => {
+        if (ok) updateAll({ skipHash: true });
+      });
+    }
+
+    window.setTimeout(() => {
+      dom.body.classList.remove('is-entering');
+    }, 1250);
+
+    window.setTimeout(() => {
+      if (!dom.splash) return;
+      dom.splash.classList.add('is-hidden');
+      window.setTimeout(() => {
+        if (dom.splash && dom.splash.parentNode) {
+          dom.splash.parentNode.removeChild(dom.splash);
+        }
+        dom.splash = null;
+      }, 700);
+    }, prefersReducedMotion ? 500 : 1500);
+  }
+
+  window.XenoApp = {
+    selectLocation,
+    refresh: () => updateAll({ skipHash: true }),
+    showToast,
+    debug: () => ({
+      status: state.realStatus,
+      fetching: state.realFetching,
+      hasReal: Boolean(state.real),
+      error: state.realError ? String(state.realError.message || state.realError) : null,
+      provider: realSettings().provider,
+      credentials: realSettings().credentials,
+      location: realSettings().location
+    }),
+    rebuildLocations: () => {
+      rebuildLocations();
+      renderDots();
+      renderDestinationCards();
+    }
+  };
+
+  init();
+})();

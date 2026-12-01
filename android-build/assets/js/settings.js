@@ -1,0 +1,612 @@
+/* XenoWeather — real-weather settings: provider, credentials, location. */
+
+(function () {
+  'use strict';
+
+  const $ = (selector, root) => (root || document).querySelector(selector);
+
+  let dom = null;
+  let searchTimer = null;
+  let searchToken = 0;
+
+  function api() {
+    return window.XenoWeatherApi;
+  }
+
+  function cacheDom() {
+    dom = {
+      dialog: $('#settings-dialog'),
+      close: $('#close-settings'),
+      toggle: $('#real-weather-toggle'),
+      location: $('#settings-location'),
+      citySearch: $('#city-search'),
+      cityResults: $('#city-results'),
+      cityHint: $('#city-hint'),
+      useMyLocation: $('#use-my-location'),
+      providerSelect: $('#provider-select'),
+      providerNote: $('#provider-note'),
+      providerDocs: $('#provider-docs'),
+      keyField: $('#provider-key-field'),
+      keyLabel: $('#provider-key-label'),
+      keyInput: $('#api-key'),
+      hostField: $('#provider-host-field'),
+      hostLabel: $('#provider-host-label'),
+      hostInput: $('#api-host'),
+      proxyField: $('#provider-proxy-field'),
+      proxyInput: $('#api-proxy'),
+      refresh: $('#refresh-weather'),
+      tabs: document.querySelector('.settings-tabs'),
+      panels: document.querySelectorAll('.settings-tab-panel'),
+      languageSwitch: $('#language-switch'),
+      aboutVersion: $('#about-version'),
+      aboutElectron: $('#about-electron'),
+      aboutChrome: $('#about-chrome')
+    };
+  }
+
+  function settings() {
+    return window.XenoStore.getSettings();
+  }
+
+  function dispatchChanged() {
+    document.dispatchEvent(new CustomEvent('xeno:settings-changed'));
+  }
+
+  function save(patch) {
+    window.XenoStore.saveSettings(patch);
+    dispatchChanged();
+  }
+
+  function switchTab(name) {
+    if (!dom.tabs) return;
+    dom.tabs.querySelectorAll('[data-tab]').forEach((button) => {
+      const active = button.dataset.tab === name;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    dom.panels.forEach((panel) => {
+      const active = panel.dataset.panel === name;
+      panel.hidden = !active;
+      panel.classList.remove('is-entering');
+      if (active) {
+        if (window.xenoStaggerIn) {
+          window.xenoStaggerIn(
+            panel,
+            '.settings-block, .about-card, .sponsor-card, .lang-option',
+            { step: 20, limit: 8 }
+          );
+        }
+        void panel.offsetWidth;
+        panel.classList.add('is-entering');
+        panel.addEventListener(
+          'animationend',
+          () => panel.classList.remove('is-entering'),
+          { once: true }
+        );
+      }
+    });
+  }
+
+  function providerMeta() {
+    const providers = api() ? api().PROVIDERS : {};
+    const current = settings().provider || 'open-meteo';
+    return providers[current] || providers['open-meteo'] || { name: 'Open-Meteo' };
+  }
+
+  function saveCredentials(id, patch) {
+    const all = Object.assign({}, settings().credentials || {});
+    all[id] = Object.assign({}, all[id] || {}, patch);
+    save({ credentials: all });
+  }
+
+  function credentialsOf(id) {
+    const all = settings().credentials || {};
+    const current = all[id] || {};
+    return {
+      key: current.key || '',
+      host: current.host || '',
+      proxy: current.proxy || ''
+    };
+  }
+
+  function renderProviders() {
+    if (!dom.providerSelect || !api()) return;
+    const providers = api().PROVIDERS;
+    const current = settings().provider || 'open-meteo';
+    dom.providerSelect.innerHTML = Object.keys(providers)
+      .map(
+        (id) =>
+          `<option value="${id}"${id === current ? ' selected' : ''}>${
+            providers[id].name
+          }</option>`
+      )
+      .join('');
+    renderProviderDetail();
+  }
+
+  function renderProviderDetail() {
+    const meta = providerMeta();
+    const id = settings().provider || 'open-meteo';
+    const creds = credentialsOf(id);
+
+    if (dom.providerNote) {
+      dom.providerNote.textContent = `${meta.name}：${meta.note} 最多 ${
+        meta.maxDays || '—'
+      } 天预报。`;
+    }
+    if (dom.providerDocs) {
+      dom.providerDocs.innerHTML = meta.docs
+        ? `获取 Key：<a href="${meta.docs}" target="_blank" rel="noreferrer">${meta.docs}</a>`
+        : '';
+      dom.providerDocs.hidden = !meta.docs;
+    }
+    if (dom.keyField) {
+      dom.keyField.hidden = !meta.needsKey;
+    }
+    if (dom.keyLabel) {
+      dom.keyLabel.textContent =
+        id === 'caiyun' ? '彩云 Token' : 'API Key';
+    }
+    if (dom.keyInput) {
+      dom.keyInput.value = creds.key;
+      dom.keyInput.placeholder = meta.needsKey
+        ? '粘贴官网生成的 Key，只保存在本机'
+        : '该提供商无需 Key';
+      dom.keyInput.disabled = !meta.needsKey;
+    }
+    if (dom.hostField) {
+      dom.hostField.hidden = !meta.needsHost;
+    }
+    if (dom.hostLabel) {
+      dom.hostLabel.textContent =
+        id === 'openweathermap' ? 'API Host（可选，默认官方）' : 'API Host';
+    }
+    if (dom.hostInput) {
+      dom.hostInput.value = creds.host;
+      dom.hostInput.placeholder =
+        id === 'openweathermap'
+          ? 'api.openweathermap.org（官方）'
+          : '例如 abcd.re.qweatherapi.com';
+    }
+    if (dom.proxyField) {
+      dom.proxyField.hidden = !meta.needsProxy;
+    }
+    if (dom.proxyInput) {
+      dom.proxyInput.value = creds.proxy || '';
+    }
+  }
+
+  function renderLocation() {
+    const current = settings();
+    if (!dom.location) return;
+    if (current.location) {
+      const place = current.location;
+      const extra = [place.admin, place.country].filter(Boolean).join(' · ');
+      dom.location.innerHTML = `当前：<strong>${place.name}</strong>${
+        extra ? ` <small>${extra}</small>` : ''
+      } <small>${place.lat.toFixed(2)}, ${place.lon.toFixed(2)}</small>`;
+    } else {
+      dom.location.textContent =
+        '尚未设置，地球将显示虚构的太平洋观测站数据。';
+    }
+    if (dom.toggle) dom.toggle.checked = Boolean(current.realWeather);
+  }
+
+  function renderResults(list, query) {
+    if (!dom.cityResults) return;
+    if (!list.length) {
+      dom.cityResults.innerHTML = query
+        ? `<p class="city-empty">没有找到「${query}」对应的城市。</p>`
+        : '';
+      return;
+    }
+    dom.cityResults.innerHTML = list
+      .map(
+        (item) => `
+        <button class="city-row" type="button" data-lat="${item.lat}" data-lon="${item.lon}"
+          data-name="${item.name}" data-admin="${item.admin}" data-country="${item.country}">
+          <span class="city-row__name">${item.name}</span>
+          <span class="city-row__meta">${[item.admin, item.country]
+            .filter(Boolean)
+            .join(' · ')}</span>
+        </button>`
+      )
+      .join('');
+  }
+
+  function selectCity(row) {
+    const location = {
+      name: row.dataset.name,
+      admin: row.dataset.admin,
+      country: row.dataset.country,
+      lat: Number(row.dataset.lat),
+      lon: Number(row.dataset.lon),
+      timezone: 'auto'
+    };
+    save({ location, realWeather: true });
+    renderLocation();
+    if (dom.cityResults) dom.cityResults.innerHTML = '';
+    if (dom.citySearch) dom.citySearch.value = '';
+    if (dom.cityHint) {
+      dom.cityHint.textContent = `已选择 ${location.name}，地球观测站会显示这里的真实天气。`;
+    }
+  }
+
+
+function showSponsorGuide(pay, saved) {
+    const isAlipay = pay === 'alipay';
+    const name = isAlipay ? '支付宝' : '微信';
+    const fileName = `XenoWeather-${isAlipay ? 'alipay' : 'wechat'}.png`;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'modal sponsor-guide';
+    dialog.innerHTML = `
+      <div class="modal__panel">
+        <header class="modal__head">
+          <div>
+            <p class="kicker">TIP JAR</p>
+            <h2>${name}打赏</h2>
+          </div>
+          <button class="close-btn" type="button" aria-label="关闭" data-close>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </header>
+        <div class="modal__body">
+          <p class="modal__intro">${
+            saved
+              ? `二维码已保存到相册（${fileName}），按下面三步即可付款。`
+              : '请直接扫描上方二维码完成打赏。'
+          }</p>
+          <ol class="sponsor-guide__steps">
+            <li>打开${name}</li>
+            <li>${isAlipay ? '点首页的「扫一扫」' : '点右上角「+」，选择「扫一扫」'}</li>
+            <li>点右下角「相册」，选中刚保存的二维码</li>
+          </ol>
+          <div class="sponsor-guide__actions">
+            <button class="ghost-btn" type="button" data-close>取消</button>
+            <button class="primary-btn" type="button" data-open>去${name}</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    dialog.querySelectorAll('[data-close]').forEach((button) => {
+      button.addEventListener('click', () => dialog.close());
+    });
+    dialog.addEventListener('close', () => dialog.remove());
+    const openButton = dialog.querySelector('[data-open]');
+    openButton.addEventListener('click', () => {
+      const scheme = isAlipay
+        ? 'alipays://platformapi/startapp?saId=10000007'
+        : 'weixin://';
+      if (window.xenoAndroid && window.xenoAndroid.openScheme) {
+        if (!window.xenoAndroid.openScheme(scheme) && window.xenoToast) {
+          window.xenoToast(`没有找到${name}，请先安装`);
+        }
+      } else if (window.xenoToast) {
+        window.xenoToast(`请在手机上打开${name}扫一扫`);
+      }
+      dialog.close();
+    });
+  }
+
+  function bindSponsorLinks() {
+    document.querySelectorAll('.sponsor-link').forEach((button) => {
+      button.addEventListener('click', () => {
+        const pay = button.dataset.pay === 'alipay' ? 'alipay' : 'wechat';
+        let saved = false;
+        if (window.xenoAndroid && window.xenoAndroid.saveQrToGallery) {
+          try {
+            saved = Boolean(window.xenoAndroid.saveQrToGallery(pay));
+          } catch (error) {
+            saved = false;
+          }
+        }
+        showSponsorGuide(pay, saved);
+      });
+    });
+  }
+
+  function useMyLocation() {
+    const setHint = (text) => {
+      if (dom.cityHint) dom.cityHint.textContent = text;
+    };
+    const apply = (lat, lon) => {
+      const location = {
+        name: '我的位置',
+        admin: '',
+        country: '',
+        lat,
+        lon,
+        timezone: 'auto'
+      };
+      save({ location, realWeather: true });
+      renderLocation();
+      setHint(
+        `已使用当前位置（${lat.toFixed(2)}, ${lon.toFixed(2)}）。`
+      );
+    };
+    const fail = (reason) => {
+      setHint(`定位失败：${reason}。可以改用城市搜索。`);
+    };
+
+    // Android WebView: go through the native bridge, which handles the
+    // runtime permission and returns coordinates via __xenoLocation.
+    if (window.xenoAndroid && window.xenoAndroid.requestLocation) {
+      setHint('正在请求定位权限…');
+      window.__xenoLocation = apply;
+      window.__xenoLocationError = fail;
+      try {
+        window.xenoAndroid.requestLocation();
+        return;
+      } catch (error) {
+        /* fall through to the web API */
+      }
+    }
+
+    if (!navigator.geolocation) {
+      if (dom.cityHint) dom.cityHint.textContent = '当前环境不支持定位，请改用城市搜索。';
+      return;
+    }
+    if (dom.cityHint) dom.cityHint.textContent = '正在请求定位权限…';
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const location = {
+          name: '我的位置',
+          admin: '',
+          country: '',
+          lat: position.coords.latitude,
+          lon: position.coords.longitude,
+          timezone: 'auto'
+        };
+        save({ location, realWeather: true });
+        renderLocation();
+        if (dom.cityHint) {
+          dom.cityHint.textContent = `已使用当前位置（${location.lat.toFixed(
+            2
+          )}, ${location.lon.toFixed(2)}）。`;
+        }
+      },
+      (error) => {
+        const reasons = {
+          1: '定位权限被拒绝，可以在系统设置里允许，或改用城市搜索。',
+          2: '暂时无法获取位置，请改用城市搜索。',
+          3: '定位超时，请重试或改用城市搜索。'
+        };
+        if (dom.cityHint) {
+          dom.cityHint.textContent =
+            reasons[error.code] || '定位失败，请改用城市搜索。';
+        }
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+    );
+  }
+
+  function searchCity(query) {
+    const text = String(query || '').trim();
+    if (!text) {
+      if (dom.cityResults) dom.cityResults.innerHTML = '';
+      return;
+    }
+    const token = ++searchToken;
+    if (dom.cityHint) dom.cityHint.textContent = '正在搜索城市…';
+    api()
+      .searchCity(text)
+      .then((list) => {
+        if (token !== searchToken) return;
+        renderResults(list, text);
+        if (dom.cityHint) {
+          dom.cityHint.textContent = list.length
+            ? '选择一个城市即可开始使用真实天气。'
+            : '没有找到结果，试试拼音或英文名。';
+        }
+      })
+      .catch(() => {
+        if (token !== searchToken) return;
+        if (dom.cityResults) {
+          dom.cityResults.innerHTML =
+            '<p class="city-empty">城市搜索失败，请检查网络后重试。</p>';
+        }
+      });
+  }
+
+  function bind() {
+    const closeSelf = () => {
+      if (!dom.dialog.open) return;
+      if (window.xenoCloseDialog) window.xenoCloseDialog(dom.dialog);
+      else dom.dialog.close();
+    };
+
+    dom.close.addEventListener('click', closeSelf);
+
+    dom.dialog.addEventListener('close', () => {
+      document.body.classList.toggle(
+        'is-locked',
+        Boolean(document.querySelector('dialog[open]'))
+      );
+    });
+
+    dom.dialog.addEventListener('click', (event) => {
+      if (event.target === dom.dialog && dom.dialog.open) closeSelf();
+    });
+
+    dom.dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      closeSelf();
+    });
+
+    dom.toggle.addEventListener('change', () => {
+      save({ realWeather: dom.toggle.checked });
+      if (dom.cityHint) {
+        dom.cityHint.textContent = dom.toggle.checked
+          ? '已开启：地球会显示真实天气。请先选择城市或使用定位。'
+          : '已关闭：地球恢复为虚构天气。';
+      }
+    });
+
+    if (dom.tabs) {
+      dom.tabs.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-tab]');
+        if (button) switchTab(button.dataset.tab);
+      });
+    }
+
+    if (dom.languageSwitch) {
+      dom.languageSwitch.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-lang]');
+        if (!button) return;
+        const lang = button.dataset.lang === 'en' ? 'en' : 'zh';
+        save({ language: lang });
+        if (window.XenoI18n) window.XenoI18n.set(lang);
+        syncLanguageSwitch();
+        renderProviderDetail();
+        renderLocation();
+      });
+    }
+
+    dom.providerSelect.addEventListener('change', () => {
+      save({ provider: dom.providerSelect.value });
+      renderProviderDetail();
+      if (dom.cityHint) {
+        dom.cityHint.textContent = `已切换到 ${
+          providerMeta().name
+        }，点「立即刷新」重新获取。`;
+      }
+    });
+
+    let credentialTimer = null;
+    function persistCredentials(patch) {
+      window.clearTimeout(credentialTimer);
+      credentialTimer = window.setTimeout(() => {
+        saveCredentials(settings().provider || 'open-meteo', patch);
+      }, 420);
+    }
+
+    dom.keyInput.addEventListener('input', () => {
+      persistCredentials({ key: dom.keyInput.value.trim() });
+    });
+    dom.keyInput.addEventListener('change', () => {
+      saveCredentials(settings().provider || 'open-meteo', {
+        key: dom.keyInput.value.trim()
+      });
+    });
+
+    dom.hostInput.addEventListener('change', () => {
+      saveCredentials(settings().provider || 'open-meteo', {
+        host: dom.hostInput.value.trim()
+      });
+    });
+
+    if (dom.proxyInput) {
+      dom.proxyInput.addEventListener('change', () => {
+        saveCredentials(settings().provider || 'open-meteo', {
+          proxy: dom.proxyInput.value.trim()
+        });
+      });
+    }
+
+    dom.citySearch.addEventListener('input', (event) => {
+      window.clearTimeout(searchTimer);
+      const value = event.target.value;
+      searchTimer = window.setTimeout(() => searchCity(value), 360);
+    });
+
+    dom.citySearch.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const first = dom.cityResults.querySelector('.city-row');
+      if (first) selectCity(first);
+    });
+
+    dom.cityResults.addEventListener('click', (event) => {
+      const row = event.target.closest('.city-row');
+      if (row) selectCity(row);
+    });
+
+    dom.useMyLocation.addEventListener('click', useMyLocation);
+
+    dom.refresh.addEventListener('click', () => {
+      if (!dom.toggle.checked) {
+        save({ realWeather: true });
+        dom.toggle.checked = true;
+      }
+      dispatchChanged();
+      if (dom.cityHint) dom.cityHint.textContent = '正在刷新真实天气…';
+    });
+
+    document.addEventListener('xeno:weather-status', (event) => {
+      if (!dom.dialog || !dom.dialog.open) return;
+      const detail = event.detail || {};
+      if (!dom.cityHint) return;
+      if (detail.ok) {
+        dom.cityHint.textContent = `已更新：${detail.provider || ''} 获取成功。`;
+      } else {
+        dom.cityHint.textContent = `获取失败：${
+          detail.message || '未知原因'
+        }。${
+          (settings().provider || 'open-meteo') === 'caiyun'
+            ? '彩云接口不支持浏览器直连，请填写代理地址。'
+            : ''
+        }`;
+      }
+    });
+  }
+
+  function syncLanguageSwitch() {
+    if (!dom.languageSwitch) return;
+    const lang = window.XenoI18n ? window.XenoI18n.get() : 'zh';
+    dom.languageSwitch.querySelectorAll('[data-lang]').forEach((button) => {
+      const active = button.dataset.lang === lang;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function open() {
+    if (!dom.dialog || dom.dialog.open) return;
+    switchTab('data');
+    syncLanguageSwitch();
+    if (dom.aboutVersion) dom.aboutVersion.textContent = '1.0.0';
+    const desktop = window.xenoDesktop || null;
+    if (dom.aboutElectron) {
+      dom.aboutElectron.textContent = desktop ? desktop.electron : 'Web';
+    }
+    if (dom.aboutChrome) {
+      dom.aboutChrome.textContent = desktop ? desktop.chrome : '—';
+    }
+    renderLocation();
+    renderProviders();
+    if (dom.cityHint) {
+      dom.cityHint.textContent =
+        '在手机上使用「我的位置」需要授予定位权限；浏览器需在 https 或 localhost 下才能定位。';
+    }
+    if (dom.cityResults) dom.cityResults.innerHTML = '';
+    dom.dialog.showModal();
+    // fade the first panel's blocks in so the dialog is not a wall of text
+    if (window.xenoStaggerIn) {
+      window.xenoStaggerIn(
+        dom.dialog.querySelector('.settings-tab-panel:not([hidden])'),
+        '.settings-block, .about-card, .sponsor-card, .lang-option',
+        { step: 24, limit: 8 }
+      );
+    }
+    document.body.classList.add('is-locked');
+  }
+
+  function init() {
+    cacheDom();
+    if (!dom.dialog) return;
+    bind();
+    renderLocation();
+    renderProviders();
+  }
+
+  window.XenoSettings = {
+    init,
+    open,
+    refresh: () => {
+      renderLocation();
+      renderProviderDetail();
+    }
+  };
+  bindSponsorLinks();
+})();
