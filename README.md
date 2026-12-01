@@ -238,16 +238,6 @@ The script syncs web resources → aapt2 compile/link → javac → d8 → merge
 
 ---
 
-**XENO-7 Atmospheric Simulator** · All weather is for entertainment only.
-```
-
-At the very top of both the Chinese and English READMEs, add a line of blue text for switching between them. For example:
-
-Chinese README top:
-```markdown
-[**简体中文**](README.md) | [English](README.en.md)
-```
-
 English README top:
 ```markdown
 [简体中文](README.md) | [**English**](README.en.md)
