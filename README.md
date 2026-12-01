@@ -221,4 +221,13 @@ The script syncs web resources → aapt2 compile/link → javac → d8 → merge
 > Packaging depends on 7-Zip (searches in order: 7z.exe, 7za.exe, C:\Program Files\7-Zip, electron-builder cache). aapt2 on Windows writes assets with backslash paths; the script instead uses 7-Zip to append assets and classes.dex, and keeps resources.arsc uncompressed; otherwise targetSdk 30+ will report INSTALL_PARSE_FAILED or resource 404.
 
 ---
+
+## Sponsor
+
+Feed the deekseep
+
+<img width="300" height="500" alt="mm_facetoface_collect_qrcode_1795942018409" src="https://github.com/user-attachments/assets/a1f564c9-2232-47dd-8865-e04ac8574c99" />
+<img width="300" height="400" alt="1795942041736" src="https://github.com/user-attachments/assets/a95a9c97-35e6-4191-b59d-94fe4b30bccc" />
+
+
 XENO-7 Atmospheric Simulator · All weather is for entertainment only.
