@@ -235,8 +235,6 @@ powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1
 
 > 打包依赖 7-Zip（依次查找 7z.exe、7za.exe、C:\Program Files\7-Zip、electron-builder 缓存）。aapt2 在 Windows 上会把 assets 写成反斜杠路径，脚本改用 7-Zip 追加 assets 与 classes.dex，并保持 resources.arsc 未压缩存储；否则 targetSdk 30+ 会报 INSTALL_PARSE_FAILED 或资源 404。
 
-- 仍待处理：打孔屏 / 刘海屏的横向安全区、彩云原生代理、气压 / 风速 / 能见度三枚 chip 在小屏上的挤压、「接下来」列表 / 曲线切换时的等高优化
-
 ---
 
 **XENO-7 大气模拟器** · 所有天气仅供娱乐。
