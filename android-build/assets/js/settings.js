@@ -176,41 +176,76 @@
     }
   }
 
+  function hintText(zh, en) {
+    return window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en'
+      ? en
+      : zh;
+  }
+
+  function placeText(place, key) {
+    const english =
+      window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en';
+    if (!english || !place) return place ? place[key] : '';
+    const value = place[key + 'En'];
+    return value || place[key] || '';
+  }
+
   function renderLocation() {
     const current = settings();
     if (!dom.location) return;
     if (current.location) {
       const place = current.location;
-      const extra = [place.admin, place.country].filter(Boolean).join(' · ');
-      dom.location.innerHTML = `当前：<strong>${place.name}</strong>${
-        extra ? ` <small>${extra}</small>` : ''
+      const parts = [placeText(place, 'admin'), placeText(place, 'country')]
+        .filter(Boolean)
+        .filter((value, index, list) => list.indexOf(value) === index)
+        .filter((value) => value !== placeText(place, 'name'));
+      const extra = parts.join(' · ');
+      dom.location.innerHTML = `${hintText('当前：', 'Current: ')}<strong>${placeText(place, 'name')}</strong>${
+        extra ? ` · <small>${extra}</small>` : ''
       } <small>${place.lat.toFixed(2)}, ${place.lon.toFixed(2)}</small>`;
     } else {
       dom.location.textContent =
-        '尚未设置，地球将显示虚构的太平洋观测站数据。';
+        hintText(
+          '尚未设置，地球将显示虚构的太平洋观测站数据。',
+          'Not set yet — Earth shows the fictional Pacific Station data.'
+        );
     }
     if (dom.toggle) dom.toggle.checked = Boolean(current.realWeather);
   }
 
+  let lastResults = [];
+  let lastQuery = '';
+
   function renderResults(list, query) {
+    lastResults = Array.isArray(list) ? list : [];
+    lastQuery = String(query || '');
     if (!dom.cityResults) return;
     if (!list.length) {
       dom.cityResults.innerHTML = query
-        ? `<p class="city-empty">没有找到「${query}」对应的城市。</p>`
+        ? `<p class="city-empty">${hintText(
+            `没有找到「${query}」对应的城市。`,
+            `No city matches "${query}".`
+          )}</p>`
         : '';
       return;
     }
     dom.cityResults.innerHTML = list
-      .map(
-        (item) => `
+      .map((item) => {
+        // The row always carries both languages so switching later keeps working.
+        const name = placeText(item, 'name');
+        const meta = [placeText(item, 'admin'), placeText(item, 'country')]
+          .filter(Boolean)
+          .join(' · ');
+        return `
         <button class="city-row" type="button" data-lat="${item.lat}" data-lon="${item.lon}"
-          data-name="${item.name}" data-admin="${item.admin}" data-country="${item.country}">
-          <span class="city-row__name">${item.name}</span>
-          <span class="city-row__meta">${[item.admin, item.country]
-            .filter(Boolean)
-            .join(' · ')}</span>
-        </button>`
-      )
+          data-name="${item.name}" data-admin="${item.admin}" data-country="${item.country}"
+          data-name-en="${item.nameEn || item.name}"
+          data-admin-en="${item.adminEn || ''}"
+          data-country-en="${item.countryEn || ''}">
+          <span class="city-row__name">${name}</span>
+          <span class="city-row__meta">${meta}</span>
+        </button>`;
+      })
       .join('');
   }
 
@@ -219,6 +254,9 @@
       name: row.dataset.name,
       admin: row.dataset.admin,
       country: row.dataset.country,
+      nameEn: row.dataset.nameEn || row.dataset.name,
+      adminEn: row.dataset.adminEn || '',
+      countryEn: row.dataset.countryEn || '',
       lat: Number(row.dataset.lat),
       lon: Number(row.dataset.lon),
       timezone: 'auto'
@@ -228,7 +266,10 @@
     if (dom.cityResults) dom.cityResults.innerHTML = '';
     if (dom.citySearch) dom.citySearch.value = '';
     if (dom.cityHint) {
-      dom.cityHint.textContent = `已选择 ${location.name}，地球观测站会显示这里的真实天气。`;
+      dom.cityHint.textContent = hintText(
+        `已选择 ${location.name}，地球观测站会显示这里的真实天气。`,
+        `Selected ${placeText(location, 'name')} — Earth will show live weather here.`
+      );
     }
   }
 
@@ -388,7 +429,7 @@ function showSponsorGuide(pay, saved) {
       return;
     }
     const token = ++searchToken;
-    if (dom.cityHint) dom.cityHint.textContent = '正在搜索城市…';
+    if (dom.cityHint) dom.cityHint.textContent = hintText('正在搜索城市…', 'Searching cities…');
     api()
       .searchCity(text)
       .then((list) => {
@@ -397,7 +438,7 @@ function showSponsorGuide(pay, saved) {
         if (dom.cityHint) {
           dom.cityHint.textContent = list.length
             ? '选择一个城市即可开始使用真实天气。'
-            : '没有找到结果，试试拼音或英文名。';
+            : hintText('没有找到结果，试试拼音或英文名。', 'No results — try a pinyin or English name.');
         }
       })
       .catch(() => {
@@ -409,6 +450,11 @@ function showSponsorGuide(pay, saved) {
       });
   }
 
+  function refreshLanguage() {
+    renderLocation();
+    if (lastResults.length) renderResults(lastResults, lastQuery);
+  }
+
   function bind() {
     const closeSelf = () => {
       if (!dom.dialog.open) return;
@@ -417,6 +463,8 @@ function showSponsorGuide(pay, saved) {
     };
 
     dom.close.addEventListener('click', closeSelf);
+
+    document.addEventListener('xeno:language-changed', refreshLanguage);
 
     dom.dialog.addEventListener('close', () => {
       document.body.classList.toggle(

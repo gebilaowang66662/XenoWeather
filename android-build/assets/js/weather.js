@@ -243,11 +243,15 @@
       if (score >= 0) scored.push({ score, city });
     });
     scored.sort((a, b) => a.score - b.score);
+    const places = window.XenoPlaces;
     return scored.map(({ city }) => ({
       id: `local-${city.pinyin || city.name}`,
       name: city.name,
       admin: city.admin || '',
       country: city.country || '',
+      nameEn: places ? places.cityNameEn(city.pinyin, city.name) : city.name,
+      adminEn: places ? places.adminEn(city.admin || '') : city.admin || '',
+      countryEn: places ? places.countryEn(city.country || '') : city.country || '',
       lat: city.lat,
       lon: city.lon,
       timezone: 'auto',
@@ -274,22 +278,35 @@
     // Open-Meteo needs two characters, so single-character queries are
     // answered from the bundled list instead of an empty request.
     if (text.length < 2) return local.slice(0, 8);
-    const url =
+    const buildUrl = (lang) =>
       `${GEOCODE_URL}?name=${encodeURIComponent(text)}` +
-      '&count=8&language=zh&format=json';
+      `&count=8&language=${lang}&format=json`;
+    const english = Boolean(window.XenoPlaces && window.XenoPlaces.isEnglish());
     let data;
+    let enData = null;
     try {
-      data = await requestJson(url, 10000);
+      const both = await Promise.all([
+        requestJson(buildUrl(english ? 'en' : 'zh'), 10000),
+        english ? Promise.resolve(null) : requestJson(buildUrl('en'), 10000).catch(() => null)
+      ]);
+      data = both[0];
+      enData = both[1];
     } catch (error) {
       if (local.length) return local.slice(0, 8);
       throw error;
     }
     const results = Array.isArray(data.results) ? data.results : [];
+    const englishById = new Map(
+      ((enData && enData.results) || []).map((item) => [`${item.id}`, item])
+    );
     const remote = results.map((item) => ({
       id: `${item.id}`,
       name: item.name,
       admin: item.admin1 || '',
       country: item.country || '',
+      nameEn: english ? item.name : (englishById.get(`${item.id}`) || {}).name || item.name,
+      adminEn: english ? item.admin1 || '' : (englishById.get(`${item.id}`) || {}).admin1 || '',
+      countryEn: english ? item.country || '' : (englishById.get(`${item.id}`) || {}).country || '',
       lat: item.latitude,
       lon: item.longitude,
       timezone: item.timezone || 'auto'
