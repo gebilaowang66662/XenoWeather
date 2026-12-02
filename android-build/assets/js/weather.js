@@ -310,36 +310,45 @@
     const buildUrl = (lang) =>
       `${GEOCODE_URL}?name=${encodeURIComponent(text)}` +
       `&count=8&language=${lang}&format=json`;
-    const english = Boolean(window.XenoPlaces && window.XenoPlaces.isEnglish());
+    // Always fetch both languages: the saved place keeps a Chinese name for the
+    // Chinese UI and an English one for the English UI, whichever is active now.
     let data;
     let enData = null;
     try {
       const both = await Promise.all([
-        requestJson(buildUrl(english ? 'en' : 'zh'), 10000),
-        english ? Promise.resolve(null) : requestJson(buildUrl('en'), 10000).catch(() => null)
+        requestJson(buildUrl('zh'), 10000),
+        requestJson(buildUrl('en'), 10000).catch(() => null)
       ]);
       data = both[0];
       enData = both[1];
     } catch (error) {
-      if (local.length) return local.slice(0, 8);
-      throw error;
+      try {
+        data = await requestJson(buildUrl('en'), 10000);
+        enData = data;
+      } catch (fallbackError) {
+        if (local.length) return local.slice(0, 8);
+        throw error;
+      }
     }
     const results = Array.isArray(data.results) ? data.results : [];
     const englishById = new Map(
       ((enData && enData.results) || []).map((item) => [`${item.id}`, item])
     );
-    const remote = results.map((item) => ({
-      id: `${item.id}`,
-      name: item.name,
-      admin: item.admin1 || '',
-      country: item.country || '',
-      nameEn: english ? item.name : (englishById.get(`${item.id}`) || {}).name || item.name,
-      adminEn: english ? item.admin1 || '' : (englishById.get(`${item.id}`) || {}).admin1 || '',
-      countryEn: english ? item.country || '' : (englishById.get(`${item.id}`) || {}).country || '',
-      lat: item.latitude,
-      lon: item.longitude,
-      timezone: item.timezone || 'auto'
-    }));
+    const remote = results.map((item) => {
+      const english = englishById.get(`${item.id}`) || {};
+      return {
+        id: `${item.id}`,
+        name: item.name,
+        admin: item.admin1 || '',
+        country: item.country || '',
+        nameEn: english.name || item.name,
+        adminEn: english.admin1 || '',
+        countryEn: english.country || '',
+        lat: item.latitude,
+        lon: item.longitude,
+        timezone: item.timezone || 'auto'
+      };
+    });
     return mergeCityResults(local, remote).slice(0, 8);
   }
 

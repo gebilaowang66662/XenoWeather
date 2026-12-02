@@ -2991,3 +2991,18 @@ body {
     animation: sheetDown 0.09s ease forwards;
   }
 }
+
+/* Phones: the settings panel has to stay inside the visual viewport, otherwise
+   the software keyboard covers the city search results. */
+@media (max-width: 700px), (pointer: coarse) {
+  .modal__panel--settings {
+    height: min(calc(var(--vvh, 100svh) * 0.86), 760px);
+    max-height: min(calc(var(--vvh, 100svh) * 0.86), 760px);
+  }
+
+  .city-results {
+    max-height: 42vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

@@ -455,6 +455,31 @@ function showSponsorGuide(pay, saved) {
     if (lastResults.length) renderResults(lastResults, lastQuery);
   }
 
+  // After the keyboard opens only part of the panel is visible; nudge the
+  // scroll so the result rows are not hidden underneath it.
+  function keepResultsVisible() {
+    if (!dom.cityResults) return;
+    const body = dom.cityResults.closest('.settings-body');
+    if (!body) return;
+    const viewport = window.visualViewport;
+    const visibleBottom = viewport ? viewport.height : window.innerHeight;
+    const box = dom.cityResults.getBoundingClientRect();
+    if (box.bottom > visibleBottom - 8 && box.height > 0) {
+      body.scrollTop += box.bottom - (visibleBottom - 8);
+    }
+  }
+
+  function scrollSearchIntoView() {
+    if (!dom.citySearch) return;
+    const body = dom.citySearch.closest('.settings-body');
+    if (!body) return;
+    // Deterministic lift for both languages: the field always ends up the same
+    // distance from the top of the scroll area, so English is not over-scrolled.
+    const bodyBox = body.getBoundingClientRect();
+    const fieldBox = dom.citySearch.getBoundingClientRect();
+    body.scrollTop += fieldBox.top - bodyBox.top - 12;
+  }
+
   function bind() {
     const closeSelf = () => {
       if (!dom.dialog.open) return;
@@ -549,6 +574,19 @@ function showSponsorGuide(pay, saved) {
         saveCredentials(settings().provider || 'open-meteo', {
           proxy: dom.proxyInput.value.trim()
         });
+      });
+    }
+
+    dom.citySearch.addEventListener('focus', () => {
+      window.setTimeout(scrollSearchIntoView, 260);
+    });
+
+    const viewport = window.visualViewport;
+    if (viewport) {
+      viewport.addEventListener('resize', () => {
+        if (document.activeElement === dom.citySearch) {
+          window.setTimeout(scrollSearchIntoView, 80);
+        }
       });
     }
 
