@@ -101,6 +101,12 @@
 
   function effectForText(text) {
     const value = String(text || '');
+    if (/thunder|storm|hail/i.test(value)) return 'storm';
+    if (/snow|blizzard/i.test(value)) return 'snow';
+    if (/fog|mist|haze|smog|dust|sand/i.test(value)) return 'haze';
+    if (/rain|drizzle|shower|sleet|freezing/i.test(value)) return 'rain';
+    if (/overcast|cloud/i.test(value)) return 'clouds';
+    if (/clear|sunny/i.test(value)) return 'none';
     if (/雷/.test(value)) return 'storm';
     if (/冰雹/.test(value)) return 'storm';
     if (/雪/.test(value)) return 'snow';
@@ -127,6 +133,16 @@
 
   function categoryForText(text) {
     const value = String(text || '');
+    if (/thunder|storm/i.test(value)) return 'storm';
+    if (/blizzard|snow/i.test(value)) return 'snow';
+    if (/hail/i.test(value)) return 'storm';
+    if (/fog|mist/i.test(value)) return 'fog';
+    if (/haze|smog|dust|sand/i.test(value)) return 'haze';
+    if (/rain|drizzle|shower/i.test(value)) return 'rain';
+    if (/overcast/i.test(value)) return 'overcast';
+    if (/partly|cloud/i.test(value)) return 'partly';
+    if (/clear|sunny/i.test(value)) return 'clear';
+    if (/wind/i.test(value)) return 'wind';
     if (/雷/.test(value)) return 'storm';
     if (/暴雪|大雪|雪/.test(value)) return 'snow';
     if (/冰雹/.test(value)) return 'storm';
@@ -144,6 +160,16 @@
 
   function iconForText(text) {
     const value = String(text || '');
+    if (/thunder|storm/i.test(value)) return 'storm';
+    if (/hail/i.test(value)) return 'hail';
+    if (/blizzard/i.test(value)) return 'blizzard';
+    if (/sleet|freezing/i.test(value)) return 'sleet';
+    if (/drizzle/i.test(value)) return 'drizzle';
+    if (/rain|shower/i.test(value)) return 'rain';
+    if (/snow/i.test(value)) return 'snow';
+    if (/fog|mist|haze|smog|dust|sand/i.test(value)) return 'haze';
+    if (/clear|sunny/i.test(value)) return 'clear';
+    if (/overcast|cloud/i.test(value)) return 'clouds';
     if (/雷/.test(value)) return 'storm';
     if (/冰雹/.test(value)) return 'hail';
     if (/暴雪/.test(value)) return 'blizzard';
@@ -501,7 +527,9 @@
     const host = (creds.host || QWEATHER_HOST).replace(/^https?:\/\//, '').replace(/\/$/, '');
     const location = `${Number(lon).toFixed(4)},${Number(lat).toFixed(4)}`;
     const base = `https://${host}/v7/weather`;
-    const query = `location=${location}&key=${encodeURIComponent(key)}&lang=zh`;
+    const uiLang =
+    window.XenoPlaces && window.XenoPlaces.isEnglish() ? 'en' : 'zh';
+  const query = `location=${location}&key=${encodeURIComponent(key)}&lang=${uiLang}`;
     const proxy = creds && creds.proxy;
 
     const [now, daily] = await Promise.all([
@@ -668,7 +696,9 @@
       try {
         const query = `lat=${Number(lat).toFixed(4)}&lon=${Number(lon).toFixed(
           4
-        )}&appid=${encodeURIComponent(key)}&units=metric&lang=zh_cn`;
+        )}&appid=${encodeURIComponent(key)}&units=metric&lang=${
+          window.XenoPlaces && window.XenoPlaces.isEnglish() ? 'en' : 'zh_cn'
+        }`;
         const [nowData, forecastData] = await Promise.all([
           requestJson(`https://${host}/data/2.5/weather?${query}`, 12000, {
             proxy

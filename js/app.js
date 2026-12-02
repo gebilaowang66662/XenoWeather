@@ -17,7 +17,11 @@
     const api = window.XenoSceneI18n;
     if (!api || !api.isEnglish() || typeof value !== 'string') return value;
     let out = api.text(value);
-    out = out.replace(/湿度\s*(\d+)%/g, 'Humidity $1%');
+    // direction first: the generic "风向" rule would otherwise consume it
+    out = out.replace(/风向\s*([东南西北]{1,2})/g, (match, dir) => {
+      const mapped = api.map[dir];
+      return mapped ? `Wind ${mapped}` : match;
+    });
     out = out.replace(/([东南西北]{1,2}风)风/g, (match, dir) => {
       const mapped = api.map[dir];
       return mapped ? mapped + ' wind' : match;
@@ -26,9 +30,23 @@
       const mapped = api.map[dir + '风'];
       return mapped ? mapped + ' wind' : match;
     });
+    out = out.replace(/风力\s*(\d+)\s*级/g, 'Beaufort $1');
+    out = out.replace(/风速\s*(\d+)\s*级/g, 'Beaufort $1');
+    out = out.replace(/风向\s*/g, 'Wind ');
+    out = out.replace(/风速\s*/g, 'Wind ');
+    out = out.replace(/降水概率\s*(\d+)%/g, 'Precipitation $1%');
+    out = out.replace(/降水量\s*([\d.]+)/g, 'Precipitation $1');
+    out = out.replace(/降水概率/g, 'Precipitation');
+    out = out.replace(/降水量/g, 'Precipitation');
+    out = out.replace(/湿度\s*(\d+)%/g, 'Humidity $1%');
+    out = out.replace(/气压\s*/g, 'Pressure ');
+    out = out.replace(/能见度\s*/g, 'Visibility ');
+    out = out.replace(/体感\s*/g, 'Feels like ');
+    out = out.replace(/彩云实况/g, 'Caiyun live');
+    out = out.replace(/实时观测/g, 'Live observation');
+    out = out.replace(/实况/g, 'live');
     return out;
   }
-
   function sceneText(value) {
     const api = window.XenoSceneI18n;
     return api ? api.text(value) : value;
@@ -40,9 +58,9 @@
     : false;
 
   const UNITS = {
-    c: { label: '°C', name: '摄氏度', short: '摄氏', spoken: '摄氏度' },
-    f: { label: '°F', name: '华氏度', short: '华氏', spoken: '华氏度' },
-    k: { label: 'K', name: '开尔文', short: '开尔文', spoken: '开尔文' }
+    c: { label: '°C', name: '摄氏度', short: '摄氏', spoken: '摄氏度', spokenEn: 'degrees Celsius' },
+    f: { label: '°F', name: '华氏度', short: '华氏', spoken: '华氏度', spokenEn: 'degrees Fahrenheit' },
+    k: { label: 'K', name: '开尔文', short: '开尔文', spoken: '开尔文', spokenEn: 'kelvin' }
   };
 
   const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -314,8 +332,11 @@
 
   function spokenTemp(celsius) {
     const value = convertTemp(celsius);
-    if (!Number.isFinite(value)) return '未知温度';
-    return `${value} ${UNITS[state.unit].spoken}`;
+    const english =
+      window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en';
+    if (!Number.isFinite(value)) return english ? 'unknown temperature' : '未知温度';
+    const unit = UNITS[state.unit];
+    return `${value} ${english ? unit.spokenEn : unit.spoken}`;
   }
 
   function pad2(n) {
@@ -674,10 +695,10 @@
   }
 
   const STATUS_LABEL = {
-    idle: '离线',
-    loading: '同步中',
-    online: '在线',
-    offline: '离线'
+    idle: ['离线', 'Offline'],
+    loading: ['同步中', 'Syncing'],
+    online: ['在线', 'Online'],
+    offline: ['离线', 'Offline']
   };
 
   function renderSourceBadge(location) {
@@ -694,9 +715,12 @@
     let status = state.realStatus;
     if (status === 'idle') status = state.real ? 'online' : 'offline';
     if (dom.sourceBadgeText) {
-      dom.sourceBadgeText.textContent = `${STATUS_LABEL[status]} · ${
-        providerInfo().name
-      }`;
+      const statusEntry = STATUS_LABEL[status] || ['离线', 'Offline'];
+      const statusText =
+        window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en'
+          ? statusEntry[1]
+          : statusEntry[0];
+      dom.sourceBadgeText.textContent = `${statusText} · ${providerInfo().name}`;
     }
     dom.sourceBadge.dataset.status = status;
   }
@@ -1058,12 +1082,26 @@
           ).toFixed(1)}°${place.lon >= 0 ? 'E' : 'W'}`
         : location.coords,
       placeName: place ? place.name : null,
-      summary: `真实观测：${payload.described.label}，${payload.detail}。`,
+      summary:
+        window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
+          ? `Live observation: ${realtimeText(payload.described.label)}, ${realtimeText(
+              payload.detail
+            )}.`
+          : `真实观测：${payload.described.label}，${payload.detail}。`,
       alert: {
-        title: `${place ? place.name : '地球'} · ${payload.described.label}`,
-        detail: `${payload.providerName || providerInfo().name} 实况 · ${
-          payload.detail
-        }`
+        title: window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
+          ? `${place ? place.name : 'Earth'} · ${realtimeText(
+              payload.described.label
+            )}`
+          : `${place ? place.name : '地球'} · ${payload.described.label}`,
+        detail:
+          window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
+            ? `${sceneText(payload.providerName || providerInfo().name)} live · ${realtimeText(
+                payload.detail
+              )}`
+            : `${payload.providerName || providerInfo().name} 实况 · ${
+                payload.detail
+              }`
       }
     });
   }
@@ -1468,11 +1506,16 @@
       `${location.planet} ${location.site} 当前温度 ${spokenTemp(location.temp)}`
     );
     if (dom.liveStatus) {
-      dom.liveStatus.textContent = `${location.planet} ${location.site}，${
-        location.condition.label
-      }，当前温度 ${spokenTemp(location.temp)}，最高 ${spokenTemp(
-        location.high
-      )}，最低 ${spokenTemp(location.low)}。`;
+      dom.liveStatus.textContent =
+        window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en'
+          ? `${location.planet} ${location.site}: ${location.condition.label}. Now ${spokenTemp(
+              location.temp
+            )}, high ${spokenTemp(location.high)}, low ${spokenTemp(location.low)}.`
+          : `${location.planet} ${location.site}，${
+              location.condition.label
+            }，当前温度 ${spokenTemp(location.temp)}，最高 ${spokenTemp(
+              location.high
+            )}，最低 ${spokenTemp(location.low)}。`;
     }
 
     const duration = opts.animate === false || prefersReducedMotion ? 0 : 380;

@@ -7,6 +7,22 @@
   'use strict';
 
   var EN = {
+    "东": "E",
+    "南": "S",
+    "西": "W",
+    "北": "N",
+    "东南": "SE",
+    "东北": "NE",
+    "西南": "SW",
+    "西北": "NW",
+    "轻度雾霾": "Light smog",
+    "中度雾霾": "Moderate smog",
+    "重度雾霾": "Heavy smog",
+    "暴雪": "Blizzard",
+    "浮尘": "Floating dust",
+    "晴间多云": "Sunny intervals",
+    "实时观测": "Live observation",
+    "实况": "live",
     "暴雨": "Torrential rain",
     "阵雪": "Snow showers",
     "强阵雪": "Heavy snow showers",
