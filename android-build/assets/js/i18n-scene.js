@@ -7,6 +7,20 @@
   'use strict';
 
   var EN = {
+    "中继站": "Relay",
+    "前哨": "Outpost",
+    "节点": "Node",
+    "核心": "Core",
+    "阵列": "Array",
+    "扇区": "Sector",
+    "信号塔": "Signal tower",
+    "数据锚点": "Data anchor",
+    "预警站": "Watch post",
+    "高塔": "Tower",
+    "枢纽": "Hub",
+    "主控区": "Control zone",
+    "监测中心": "Monitoring centre",
+    "本地前哨": "Local outpost",
     "东": "E",
     "南": "S",
     "西": "W",

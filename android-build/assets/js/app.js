@@ -1111,10 +1111,13 @@
     const settings = realSettings();
     const place = settings.location;
     if (!place) return location;
-    const site = sciFiSiteName(place);
+    const english = Boolean(
+      window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
+    );
+    const site = english ? sciFiSiteNameEn(place) : sciFiSiteName(place);
     return Object.assign({}, location, {
       site,
-      siteEn: `${place.name} OUTPOST`,
+      siteEn: english ? sciFiSiteNameEn(place) : `${place.name} OUTPOST`,
       coords: `${Math.abs(place.lat).toFixed(1)}°${
         place.lat >= 0 ? 'N' : 'S'
       } · ${Math.abs(place.lon).toFixed(1)}°${place.lon >= 0 ? 'E' : 'W'}`,
