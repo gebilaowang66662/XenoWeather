@@ -186,8 +186,9 @@
   }
 }
 
-/* Desktop-only pill expansion: touch taps would otherwise leave a stuck hover. */
-@media (hover: hover) and (pointer: fine) {
+/* Wide desktop windows only: expanding the pills reflowed the wrapped bar and
+   made phone-sized windows flicker under the pointer. */
+@media (min-width: 1000px) and (hover: hover) and (pointer: fine) {
 .topbar__actions .unit-btn:hover,
 .topbar__actions .unit-btn:focus-visible {
   width: 118px;
@@ -477,24 +478,6 @@ body.is-desktop .window-controls {
     width: 15px;
     height: 15px;
   }
-
-/* Narrow windows: keep the reduced expansion. */
-@media (hover: hover) and (pointer: fine) {
-  .topbar__actions .unit-btn:hover,
-  .topbar__actions .unit-btn:focus-visible {
-    width: 104px;
-  }
-
-  .topbar__actions .destination-btn:hover,
-  .topbar__actions .destination-btn:focus-visible {
-    width: 94px;
-  }
-
-  .topbar__actions .icon-btn:hover,
-  .topbar__actions .icon-btn:focus-visible {
-    width: 86px;
-  }
-}
 
   .topbar__actions .btn-label-hover {
     font-size: 10.5px;
@@ -1922,11 +1905,8 @@ body[data-weather="rain"] .plume {
   .topbar__actions .btn-label-hover {
     display: none;
   }
-
 }
 
-@media (max-width: 380px) {
-}
 
 /* ---------------------------------------------------------
    Language switch + sponsor cards

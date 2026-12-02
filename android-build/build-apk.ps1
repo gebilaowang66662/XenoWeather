@@ -6,8 +6,8 @@
 param(
   [string]$SdkPath = 'E:\(F)GE REN XIB XI\code\AndroidSDK',
   [string]$KeystorePass = 'xenoweather',
-  [string]$VersionName = '1.0.1',
-  [int]$VersionCode = 4,
+  [string]$VersionName = '1.0.2',
+  [int]$VersionCode = 5,
   [int]$TargetSdk = 36
 )
 
