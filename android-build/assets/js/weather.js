@@ -256,6 +256,7 @@
       const name = String(city.name || '');
       const pinyin = String(city.pinyin || '').toLowerCase();
       const aliases = (city.aliases || []).map((alias) => String(alias).toLowerCase());
+      if (city.en) aliases.push(String(city.en).toLowerCase());
       let score = -1;
       if (name === raw) score = 0;
       else if (name.startsWith(raw)) score = 1;
@@ -275,7 +276,9 @@
       name: city.name,
       admin: city.admin || '',
       country: city.country || '',
-      nameEn: places ? places.cityNameEn(city.pinyin, city.name) : city.name,
+      nameEn: places
+        ? places.cityNameEn(city.pinyin, city.name, city.en)
+        : city.en || city.name,
       adminEn: places ? places.adminEn(city.admin || '') : city.admin || '',
       countryEn: places ? places.countryEn(city.country || '') : city.country || '',
       lat: city.lat,

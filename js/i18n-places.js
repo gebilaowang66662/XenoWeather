@@ -83,7 +83,8 @@
     return COUNTRY[value] || value || '';
   }
 
-  function cityNameEn(pinyin, fallback) {
+  function cityNameEn(pinyin, fallback, explicit) {
+    if (explicit) return explicit;
     if (!pinyin) return fallback || '';
     return String(pinyin)
       .split(/[\s-]+/)
