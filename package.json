@@ -1,6 +1,6 @@
 {
   "name": "xenoweather",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "author": "XenoWeather",
   "description": "XenoWeather — fictional solar-system weather, with real Earth weather via multiple providers",
