@@ -8,6 +8,31 @@
     window.XENO_BODIES || []
   );
   const SCIENCE = window.XENO_SCIENCE || {};
+
+  // Fictional body text (planet names, conditions, dossier copy) lives in the
+  // data files as Chinese; this layer swaps it for the English dictionary.
+  // Real weather arrives from js/weather.js as Chinese sentences such as
+  // "湿度 84% · 东风风 · 23 km/h"; this rewrites those parts into English.
+  function realtimeText(value) {
+    const api = window.XenoSceneI18n;
+    if (!api || !api.isEnglish() || typeof value !== 'string') return value;
+    let out = api.text(value);
+    out = out.replace(/湿度\s*(\d+)%/g, 'Humidity $1%');
+    out = out.replace(/([东南西北]{1,2}风)风/g, (match, dir) => {
+      const mapped = api.map[dir];
+      return mapped ? mapped + ' wind' : match;
+    });
+    out = out.replace(/([东南西北]{1,2})风(?=\s|$|·)/g, (match, dir) => {
+      const mapped = api.map[dir + '风'];
+      return mapped ? mapped + ' wind' : match;
+    });
+    return out;
+  }
+
+  function sceneText(value) {
+    const api = window.XenoSceneI18n;
+    return api ? api.text(value) : value;
+  }
   let LOCATIONS = [];
 
   const prefersReducedMotion = window.matchMedia
@@ -221,9 +246,37 @@
     realStatus: 'idle'
   };
 
+  function localizeLocation(location) {
+    const api = window.XenoSceneI18n;
+    if (!api || !api.isEnglish()) return location;
+    const translated = Object.assign({}, location);
+    for (const key of ['planet', 'site', 'coords', 'daylight', 'fact', 'summary']) {
+      translated[key] = api.text(location[key]);
+    }
+    if (location.condition) {
+      translated.condition = Object.assign({}, location.condition, {
+        label: api.text(location.condition.label),
+        detail: api.text(location.condition.detail)
+      });
+    }
+    translated.pool = (location.pool || []).map((item) =>
+      Object.assign({}, item, { label: api.text(item.label) })
+    );
+    translated.atmosphere = (location.atmosphere || []).map((item) =>
+      Object.assign({}, item, { label: api.text(item.label) })
+    );
+    if (location.alert) {
+      translated.alert = Object.assign({}, location.alert, {
+        title: api.text(location.alert.title),
+        detail: api.text(location.alert.detail)
+      });
+    }
+    return translated;
+  }
+
   function rebuildLocations() {
     const currentId = LOCATIONS[state.index] ? LOCATIONS[state.index].id : null;
-    LOCATIONS = window.XenoStore.buildLocations(BUILTIN);
+    LOCATIONS = window.XenoStore.buildLocations(BUILTIN).map(localizeLocation);
     LOCATIONS.forEach((location, index) => {
       location.index = pad2(index + 1);
     });
@@ -369,8 +422,8 @@
         : fallbackTemp;
       const condition =
         day.condition && day.condition.label
-          ? day.condition
-          : { label: '多云', icon: 'clouds' };
+          ? { label: realtimeText(day.condition.label), icon: day.condition.icon }
+          : { label: sceneText('多云'), icon: 'clouds' };
       return {
         date: safeDate(day.date),
         high,
@@ -545,9 +598,9 @@
     const providers = window.XenoWeatherApi
       ? window.XenoWeatherApi.PROVIDERS
       : {};
-    return providers[settings.provider] || providers['open-meteo'] || {
-      name: 'Open-Meteo'
-    };
+    const found = providers[settings.provider] || providers['open-meteo'];
+    if (!found) return { name: 'Open-Meteo' };
+    return Object.assign({}, found, { name: realtimeText(found.name) });
   }
 
   const SITE_SUFFIX_MAP = {
@@ -583,6 +636,33 @@
     '枢纽',
     '主控区'
   ];
+
+  const SITE_SUFFIX_EN = {
+    前哨: 'OUTPOST',
+    节点: 'NODE',
+    核心: 'CORE',
+    阵列: 'ARRAY',
+    扇区: 'SECTOR',
+    信号塔: 'SIGNAL TOWER',
+    中继站: 'RELAY',
+    数据锚点: 'DATA ANCHOR',
+    预警站: 'WATCH POST',
+    高塔: 'TOWER',
+    枢纽: 'HUB',
+    主控区: 'CONTROL ZONE',
+    监测中心: 'MONITORING CENTRE'
+  };
+
+  // "临高" + "高塔" reads as "LINGAO TOWER" in English mode.
+  function sciFiSiteNameEn(place) {
+    if (!place) return null;
+    if (place.name === '我的位置') return 'LOCAL OUTPOST';
+    const suffix =
+      SITE_SUFFIX_MAP[place.name] ||
+      SITE_SUFFIX_POOL[hashString(place.name) % SITE_SUFFIX_POOL.length];
+    const label = String(place.pinyin || place.name).toUpperCase();
+    return `${label} ${SITE_SUFFIX_EN[suffix] || 'OUTPOST'}`;
+  }
 
   function sciFiSiteName(place) {
     if (!place) return null;
@@ -942,8 +1022,16 @@
     return Object.assign({}, location, {
       real: true,
       effect: payload.effect || realEffect(payload),
-      site: siteName || location.site,
-      siteEn: siteName ? `${place.name} OUTPOST` : location.siteEn,
+      site: siteName
+        ? window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
+          ? sciFiSiteNameEn(place)
+          : siteName
+        : location.site,
+      siteEn: siteName
+        ? window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
+          ? sciFiSiteNameEn(place)
+          : `${place.name} OUTPOST`
+        : location.siteEn,
       theme: weatherTheme(category, isDay),
       weatherCategory: category,
       stars: isDay ? 0.04 : 0.92,
@@ -951,9 +1039,9 @@
       high: payload.high,
       low: payload.low,
       condition: {
-        label: payload.described.label,
+        label: realtimeText(payload.described.label),
         icon: payload.described.icon,
-        detail: payload.detail
+        detail: realtimeText(payload.detail)
       },
       pressure: Number.isFinite(payload.pressure)
         ? `${Math.round(payload.pressure)} hPa`
@@ -1117,7 +1205,7 @@
         return `
           <div class="dest-card${active ? ' is-active' : ''}" data-id="${location.id}"
             role="button" tabindex="0"
-            aria-label="查看 ${location.planet} · ${location.site} 的天气"
+            aria-label="${t('obs.viewStation', { planet: location.planet, site: location.site })}"
             style="--c1:${location.theme.top};--c2:${location.theme.mid};--c3:${location.theme.horizon};--c-accent:${location.theme.accent}">
             <span class="dest-card__top">
               <span class="dest-card__index">${location.index} / ${location.planetEn}${location.custom ? '<span class="dest-card__tag">自定义</span>' : ''}</span>
@@ -1184,24 +1272,33 @@
     if (state.sortMode) renderDestinationCards();
   }
 
+  function t(key, vars) {
+    if (!window.XenoI18n) return '';
+    return window.XenoI18n.t(key, vars);
+  }
+
   function renderScience(location) {
     const science = SCIENCE[location.id] || location.science;
-    dom.scienceTitle.textContent = `${location.planet} · 行星档案`;
+    dom.scienceTitle.textContent = `${location.planet} · ${
+      window.XenoI18n ? window.XenoI18n.t('science.title') : '行星档案'
+    }`;
     dom.scienceTagline.textContent = science
       ? science.tagline || ''
-      : '自定义观测站的资料由你填写。';
+      : window.XenoI18n
+        ? window.XenoI18n.t('science.customTagline')
+        : '自定义观测站的资料由你填写。';
 
     if (!science) {
       dom.scienceBody.innerHTML = `
         <div class="science-rows">
-          <div class="science-row"><span>类型</span><strong>自定义观测站</strong><small>不属于真实天体</small></div>
-          <div class="science-row"><span>坐标</span><strong>${location.coords}</strong><small></small></div>
-          <div class="science-row"><span>当前温度</span><strong>${formatTemp(location.temp)}</strong><small>自定义</small></div>
-          <div class="science-row"><span>最高 / 最低</span><strong>${formatTemp(location.high)} / ${formatTemp(location.low)}</strong><small>自定义</small></div>
-          <div class="science-row"><span>气压</span><strong>${location.pressure}</strong><small></small></div>
-          <div class="science-row"><span>重力</span><strong>${location.gravity}</strong><small></small></div>
+          <div class="science-row"><span>${t('science.type')}</span><strong>${t('science.customStation')}</strong><small>${t('science.notRealBody')}</small></div>
+          <div class="science-row"><span>${t('science.coords')}</span><strong>${location.coords}</strong><small></small></div>
+          <div class="science-row"><span>${t('science.temp')}</span><strong>${formatTemp(location.temp)}</strong><small>${t('science.custom')}</small></div>
+          <div class="science-row"><span>${t('science.highLow')}</span><strong>${formatTemp(location.high)} / ${formatTemp(location.low)}</strong><small>${t('science.custom')}</small></div>
+          <div class="science-row"><span>${t('science.pressure')}</span><strong>${location.pressure}</strong><small></small></div>
+          <div class="science-row"><span>${t('science.gravity')}</span><strong>${location.gravity}</strong><small></small></div>
         </div>
-        <p class="science-source">这是自定义观测站，没有真实天文数据可供核对。</p>`;
+        <p class="science-source">${t('science.customSource')}</p>`;
       return;
     }
 
@@ -1209,9 +1306,9 @@
       .map(
         (row) => `
         <div class="science-row">
-          <span>${row[0]}</span>
-          <strong>${row[1]}</strong>
-          <small>${row[2] || ''}</small>
+          <span>${sceneText(row[0])}</span>
+          <strong>${sceneText(row[1])}</strong>
+          <small>${sceneText(row[2] || '')}</small>
         </div>`
       )
       .join('');
@@ -1222,30 +1319,30 @@
           .map(
             (item) => `
           <div class="atmo-row">
-            <span>${item.label}</span>
+            <span>${sceneText(item.label)}</span>
             <span class="atmo-bar"><i style="width:${Math.min(100, item.value)}%"></i></span>
             <b>${item.value}%</b>
           </div>`
           )
           .join('')
-      : '<p class="science-none">几乎无大气（接近真空）</p>';
+      : `<p class="science-none">${t('science.nearVacuum')}</p>`;
 
     const notes = (science.notes || [])
-      .map((note) => `<li>${note}</li>`)
+      .map((note) => `<li>${sceneText(note)}</li>`)
       .join('');
 
     dom.scienceBody.innerHTML = `
       <div class="science-head">
-        <span class="science-type">${science.type || ''}</span>
-        <h3>${science.name || location.planet}<small>${science.nameEn || location.planetEn}</small></h3>
+        <span class="science-type">${sceneText(science.type || '')}</span>
+        <h3>${sceneText(science.name || location.planet)}<small>${science.nameEn || location.planetEn}</small></h3>
       </div>
       <div class="science-rows">${rows}</div>
       <section class="science-atmo">
-        <h4>主要大气成分</h4>
+        <h4>${t('science.atmosphere')}</h4>
         ${atmosphereHtml}
       </section>
       <ul class="science-notes">${notes}</ul>
-      <p class="science-source">数据来源：${science.source || 'NASA'}。页面中的天气、预警与时序均为虚构娱乐。</p>`;
+      <p class="science-source">${t('science.source', { source: sceneText(science.source || 'NASA') })}</p>`;
   }
 
   function syncSelection() {
@@ -2356,6 +2453,7 @@
     bindAndroidBridge();
 
     document.addEventListener('xeno:language-changed', () => {
+      rebuildLocations();
       updateUnitUI();
       renderDestinationCards();
       if (window.XenoStationEditor) window.XenoStationEditor.refresh();
