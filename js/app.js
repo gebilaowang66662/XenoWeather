@@ -674,6 +674,21 @@
     监测中心: 'MONITORING CENTRE'
   };
 
+  // Saved places keep both the Chinese and English names; prefer the English
+  // one so a city picked in English never falls back to pinyin or Chinese.
+  function placeEnName(place) {
+    if (!place) return '';
+    if (place.nameEn) return place.nameEn;
+    if (place.pinyin) {
+      return String(place.pinyin)
+        .split(/[\s-]+/)
+        .filter(Boolean)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+    }
+    return place.name || '';
+  }
+
   // "临高" + "高塔" reads as "LINGAO TOWER" in English mode.
   function sciFiSiteNameEn(place) {
     if (!place) return null;
@@ -681,7 +696,7 @@
     const suffix =
       SITE_SUFFIX_MAP[place.name] ||
       SITE_SUFFIX_POOL[hashString(place.name) % SITE_SUFFIX_POOL.length];
-    const label = String(place.pinyin || place.name).toUpperCase();
+    const label = String(placeEnName(place)).toUpperCase();
     return `${label} ${SITE_SUFFIX_EN[suffix] || 'OUTPOST'}`;
   }
 
@@ -1054,7 +1069,7 @@
       siteEn: siteName
         ? window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
           ? sciFiSiteNameEn(place)
-          : `${place.name} OUTPOST`
+          : `${placeEnName(place)} OUTPOST`
         : location.siteEn,
       theme: weatherTheme(category, isDay),
       weatherCategory: category,
@@ -1081,7 +1096,7 @@
             place.lon
           ).toFixed(1)}°${place.lon >= 0 ? 'E' : 'W'}`
         : location.coords,
-      placeName: place ? place.name : null,
+      placeName: place ? placeEnName(place) : null,
       summary:
         window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
           ? `Live observation: ${realtimeText(payload.described.label)}, ${realtimeText(
@@ -1090,7 +1105,7 @@
           : `真实观测：${payload.described.label}，${payload.detail}。`,
       alert: {
         title: window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
-          ? `${place ? place.name : 'Earth'} · ${realtimeText(
+          ? `${place ? placeEnName(place) : 'Earth'} · ${realtimeText(
               payload.described.label
             )}`
           : `${place ? place.name : '地球'} · ${payload.described.label}`,
