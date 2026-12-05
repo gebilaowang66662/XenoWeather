@@ -9,7 +9,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.io.OutputStream;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -256,6 +259,95 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        /* Native HTTP bridge.
+
+           The WebView is bound by CORS, and Caiyun (彩云天气) does not send the
+           headers, so the page cannot read it directly. Requests made here are
+           ordinary app requests, so they are not restricted and the Caiyun
+           proxy field can stay empty on Android. */
+
+        private String jsonString(String value) {
+            if (value == null) return "null";
+            StringBuilder out = new StringBuilder(value.length() + 16);
+            out.append('"');
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                switch (c) {
+                    case '"': out.append("\\\""); break;
+                    case '\\': out.append("\\\\"); break;
+                    case '\n': out.append("\\n"); break;
+                    case '\r': out.append("\\r"); break;
+                    case '\t': out.append("\\t"); break;
+                    default:
+                        if (c < 0x20) {
+                            out.append(String.format("\\u%04x", (int) c));
+                        } else {
+                            out.append(c);
+                        }
+                }
+            }
+            out.append('"');
+            return out.toString();
+        }
+
+        private String fetchSync(String url, int timeoutMs) {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setConnectTimeout(timeoutMs);
+                connection.setReadTimeout(timeoutMs);
+                connection.setRequestMethod("GET");
+                connection.setRequestProperty("Accept", "application/json");
+                connection.setRequestProperty(
+                    "User-Agent",
+                    "XenoWeather/1.0 (Android)"
+                );
+                connection.setInstanceFollowRedirects(true);
+                int status = connection.getResponseCode();
+                InputStream stream =
+                    status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+                String body = "";
+                if (stream != null) {
+                    ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                    byte[] chunk = new byte[8192];
+                    int read;
+                    while ((read = stream.read(chunk)) != -1) {
+                        buffer.write(chunk, 0, read);
+                    }
+                    stream.close();
+                    body = buffer.toString("UTF-8");
+                }
+                boolean ok = status >= 200 && status < 400;
+                return "{\"ok\":" + ok + ",\"status\":" + status + ",\"body\":" + jsonString(body) + "}";
+            } catch (Throwable error) {
+                String message = String.valueOf(error.getMessage());
+                return "{\"ok\":false,\"status\":0,\"error\":" + jsonString(message) + "}";
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }
+
+        @JavascriptInterface
+        public String fetchJson(final String url, final int timeoutMs) {
+            final String[] result = new String[] {
+                "{\"ok\":false,\"status\":0,\"error\":\"timeout\"}"
+            };
+            final CountDownLatch latch = new CountDownLatch(1);
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    result[0] = fetchSync(url, timeoutMs > 0 ? timeoutMs : 12000);
+                    latch.countDown();
+                }
+            }).start();
+            try {
+                latch.await(timeoutMs > 0 ? timeoutMs + 2000 : 14000, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException ignored) {
+                // fall through with the timeout payload
+            }
+            return result[0];
+        }
+
         @JavascriptInterface
         public void requestLocation() {
             runOnUiThread(new Runnable() {

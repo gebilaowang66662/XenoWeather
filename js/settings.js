@@ -113,13 +113,13 @@
     if (!dom.providerSelect || !api()) return;
     const providers = api().PROVIDERS;
     const current = settings().provider || 'open-meteo';
+    const english = window.XenoI18n && window.XenoI18n.get() === 'en';
     dom.providerSelect.innerHTML = Object.keys(providers)
-      .map(
-        (id) =>
-          `<option value="${id}"${id === current ? ' selected' : ''}>${
-            providers[id].name
-          }</option>`
-      )
+      .map((id) => {
+        const meta = providers[id];
+        const label = english ? meta.nameEn || meta.name : meta.name;
+        return `<option value="${id}"${id === current ? ' selected' : ''}>${label}</option>`;
+      })
       .join('');
     renderProviderDetail();
   }
@@ -130,9 +130,12 @@
     const creds = credentialsOf(id);
 
     if (dom.providerNote) {
-      dom.providerNote.textContent = `${meta.name}：${meta.note} 最多 ${
-        meta.maxDays || '—'
-      } 天预报。`;
+      const english = window.XenoI18n && window.XenoI18n.get() === 'en';
+      const note = english ? meta.noteEn || meta.note : meta.note;
+      const name = english ? meta.nameEn || meta.name : meta.name;
+      dom.providerNote.textContent = english
+        ? `${name}: ${note} Up to ${meta.maxDays || '—'} days.`
+        : `${name}：${note} 最多 ${meta.maxDays || '—'} 天预报。`;
     }
     if (dom.providerDocs) {
       dom.providerDocs.innerHTML = meta.docs
@@ -169,7 +172,13 @@
           : '例如 abcd.re.qweatherapi.com';
     }
     if (dom.proxyField) {
-      dom.proxyField.hidden = !meta.needsProxy;
+      // A native shell (Android / Electron) bypasses CORS on its own, so the
+      // proxy field is only meaningful in a plain browser.
+      const nativeShell = Boolean(
+        (window.xenoAndroid && window.xenoAndroid.fetchJson) ||
+          typeof window.xenoFetch === 'function'
+      );
+      dom.proxyField.hidden = !meta.needsProxy || nativeShell;
     }
     if (dom.proxyInput) {
       dom.proxyInput.value = creds.proxy || '';
@@ -452,6 +461,7 @@ function showSponsorGuide(pay, saved) {
 
   function refreshLanguage() {
     renderLocation();
+    renderProviders();
     if (lastResults.length) renderResults(lastResults, lastQuery);
   }
 
@@ -629,7 +639,9 @@ function showSponsorGuide(pay, saved) {
         dom.cityHint.textContent = `获取失败：${
           detail.message || '未知原因'
         }。${
-          (settings().provider || 'open-meteo') === 'caiyun'
+          (settings().provider || 'open-meteo') === 'caiyun' &&
+          !(window.xenoAndroid && window.xenoAndroid.fetchJson) &&
+          typeof window.xenoFetch !== 'function'
             ? '彩云接口不支持浏览器直连，请填写代理地址。'
             : ''
         }`;

@@ -21,25 +21,33 @@
       needsHost: false,
       maxDays: 16,
       note: '免费开放接口，无需注册。全球覆盖，数据来自 ECMWF、DWD 等模型。',
+      noteEn:
+        'Free and keyless. Worldwide coverage powered by the ECMWF, DWD and other models.',
       docs: 'https://open-meteo.com/'
     },
     qweather: {
       id: 'qweather',
       name: '和风天气',
+      nameEn: 'QWeather',
       needsKey: true,
       needsHost: true,
       maxDays: 15,
       note: '国内数据更准。需在官网创建项目，复制 API Key 与专属 API Host。',
+      noteEn:
+        'Most accurate inside China. Create a project on the official site, then copy the API Key and your dedicated API Host.',
       docs: 'https://dev.qweather.com/'
     },
     caiyun: {
       id: 'caiyun',
       name: '彩云天气',
+      nameEn: 'Caiyun',
       needsKey: true,
       needsHost: false,
       needsProxy: true,
       maxDays: 15,
-      note: '国内分钟级降水。注意：彩云接口不返回 CORS 头，浏览器直连会被拦截，需要填写你自己的代理地址；安卓版可用原生代理。',
+      note: '国内分钟级降水。安卓版与桌面版内置原生请求，可直接连接；仅在浏览器里打开时需要填写代理地址。',
+      noteEn:
+        'Minute-level precipitation for China. The Android and desktop builds use a native request and connect directly; only the browser build needs a proxy.',
       docs: 'https://docs.caiyunapp.com/weather-api/start.html'
     },
     openweathermap: {
@@ -49,6 +57,8 @@
       needsHost: true,
       maxDays: 5,
       note: '注册即可获得免费 Key；官方域名是 api.openweathermap.org，cn-api 子域并非官方。',
+      noteEn:
+        'A free key comes with registration. The official domain is api.openweathermap.org; the cn-api subdomain is not official.',
       docs: 'https://openweathermap.org/api'
     }
   };
@@ -190,7 +200,30 @@
     if (proxy.indexOf('{url}') >= 0) {
       return proxy.replace('{url}', encodeURIComponent(url));
     }
-    return `${proxy}${proxy.indexOf('?') >= 0 ? '' : ''}${encodeURIComponent(url)}`;
+    return `${proxy}${proxy.indexOf('?') >= 0 ? '&url=' : '?url='}${encodeURIComponent(
+      url
+    )}`;
+  }
+
+  // Android shell: the WebView is bound by CORS, so requests go through the
+  // native bridge instead. That is why the Caiyun proxy field can stay empty.
+  function nativeFetch() {
+    if (window.xenoAndroid && typeof window.xenoAndroid.fetchJson === 'function') {
+      return function (url, timeoutMs) {
+        try {
+          const raw = window.xenoAndroid.fetchJson(url, timeoutMs || 12000);
+          return Promise.resolve(JSON.parse(raw));
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      };
+    }
+    if (typeof window.xenoFetch === 'function') {
+      return function (url, timeoutMs) {
+        return window.xenoFetch(url, timeoutMs || 12000);
+      };
+    }
+    return null;
   }
 
   function friendlyError(error, status) {
@@ -207,8 +240,9 @@
 
   async function requestJson(url, timeoutMs, options) {
     const opts = options || {};
-    if (typeof window.xenoFetch === 'function') {
-      const result = await window.xenoFetch(url, timeoutMs || 12000);
+    const bridge = nativeFetch();
+    if (bridge) {
+      const result = await bridge(url, timeoutMs || 12000);
       if (!result || !result.ok) {
         throw friendlyError(
           new Error(
@@ -439,7 +473,7 @@
     const params = [
       `latitude=${Number(lat).toFixed(4)}`,
       `longitude=${Number(lon).toFixed(4)}`,
-      'current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,surface_pressure,wind_speed_10m',
+      'current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,surface_pressure,wind_speed_10m,is_day',
       'hourly=visibility',
       'daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max',
       'timezone=auto',
@@ -490,7 +524,10 @@
       detail: parts.join(' · '),
       timezone,
       localTime: formatLocalTime(timezone),
-      isDay: hours >= 6 && hours < 19,
+      isDay:
+        current.is_day === undefined
+          ? hours >= 6 && hours < 19
+          : Number(current.is_day) === 1,
       category: categoryFor(code),
       daily,
       source: 'Open-Meteo'
@@ -531,6 +568,22 @@
       }
     }
     throw new Error('和风天气日预报不可用（可能不在免费套餐内）');
+  }
+
+  // QWeather icons use 1xx for daytime and the matching +50 code at night
+  // (100 sunny day, 150 sunny night), so the code alone is authoritative.
+  function dayFromQWeatherIcon(icon, obsTime) {
+    const value = String(icon || '');
+    if (/夜/.test(value)) return false;
+    if (/日|昼/.test(value)) return true;
+    const code = Number(value);
+    if (Number.isFinite(code) && code > 0) {
+      const offset = code % 100;
+      if (offset >= 50 && offset < 60) return false;
+      return true;
+    }
+    const hour = clockToHours(obsTime);
+    return hour >= 6 && hour < 19;
   }
 
   async function fetchQWeather(lat, lon, creds) {
@@ -585,7 +638,7 @@
       detail: detailParts.join(' · '),
       timezone: 'Asia/Shanghai',
       localTime: formatLocalTime('Asia/Shanghai'),
-      isDay: /日|昼/.test(current.icon || '') || clockToHours(current.obsTime) >= 6,
+      isDay: dayFromQWeatherIcon(current.icon, current.obsTime),
       effect: effectForText(text),
       category: categoryForText(text),
       daily: days,
@@ -627,7 +680,9 @@
     const token = creds && creds.key;
     if (!token) throw new Error('彩云天气需要 Token');
     const point = `${Number(lon).toFixed(4)},${Number(lat).toFixed(4)}`;
-    const proxy = creds && creds.proxy;
+    // A native shell already bypasses CORS, so only the browser build needs the
+    // user supplied proxy.
+    const proxy = nativeFetch() ? '' : creds && creds.proxy;
     const url =
       `${CAIYUN_URL}/${encodeURIComponent(token)}/${point}/weather` +
       '?alert=false&dailysteps=15&hourlysteps=12';
@@ -665,7 +720,13 @@
       detail: `湿度 ${Math.round(Number(now.humidity) * 100)}% · 彩云实况`,
       timezone: 'Asia/Shanghai',
       localTime: formatLocalTime('Asia/Shanghai'),
-      isDay: /_DAY$/.test(now.skycon || '') || clockToHours(now.time) >= 6,
+      isDay: (() => {
+        const sky = String(now.skycon || '');
+        if (/_NIGHT$/.test(sky)) return false;
+        if (/_DAY$/.test(sky)) return true;
+        const hour = clockToHours(now.time);
+        return hour >= 6 && hour < 19;
+      })(),
       effect: effectForText(condition.label),
       category: categoryForText(condition.label),
       daily: days,
@@ -781,8 +842,15 @@
       timezone: 'auto',
       localTime: null,
       isDay: (() => {
+        const icon = String(weather.icon || '');
+        if (/n$/.test(icon)) return false;
+        if (/d$/.test(icon)) return true;
         const now = Math.floor(Date.now() / 1000);
-        return now > (current.sys?.sunrise || 0) && now < (current.sys?.sunset || 0);
+        if (current.sys?.sunrise && current.sys?.sunset) {
+          return now > current.sys.sunrise && now < current.sys.sunset;
+        }
+        const hour = clockToHours(new Date().toISOString());
+        return hour >= 6 && hour < 19;
       })(),
       effect: effectForText(condition.label),
       category: categoryForText(condition.label),

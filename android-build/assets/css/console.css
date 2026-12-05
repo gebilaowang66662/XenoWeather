@@ -153,10 +153,16 @@
 /* Labels are clipped while collapsed, so no glyph leaks into the circle. */
 
 .topbar__actions .btn-label-hover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
   max-width: 0;
-  max-height: 17px;
+  max-height: 18px;
+  /* A tight line box keeps the glyphs optically centred inside the pill. */
+  line-height: 1;
   font-size: 11.5px;
+  white-space: nowrap;
   opacity: 0;
   transition:
     max-width 0.24s var(--ease-out),
@@ -180,9 +186,11 @@
 /* Only hide the unit while the pill expands, and only with a real pointer:
    on touch screens the tap would otherwise leave an empty circle. */
 @media (hover: hover) and (pointer: fine) {
+  /* The unit text has to leave the flow, otherwise it keeps its width and the
+     reveal label next to it sits off-centre inside the expanded pill. */
   .unit-btn:hover .btn-label,
   .unit-btn:focus-visible .btn-label {
-    opacity: 0;
+    display: none;
   }
 }
 
@@ -192,21 +200,21 @@
 .topbar__actions .unit-btn:hover,
 .topbar__actions .unit-btn:focus-visible {
   width: 118px;
-  padding: 0 15px 0 13px;
+  padding: 0 14px;
   gap: 7px;
 }
 
 .topbar__actions .destination-btn:hover,
 .topbar__actions .destination-btn:focus-visible {
   width: 106px;
-  padding: 0 15px 0 13px;
+  padding: 0 14px;
   gap: 7px;
 }
 
 .topbar__actions .icon-btn:hover,
 .topbar__actions .icon-btn:focus-visible {
   width: 96px;
-  padding: 0 15px 0 13px;
+  padding: 0 14px;
   gap: 7px;
 }
 }
