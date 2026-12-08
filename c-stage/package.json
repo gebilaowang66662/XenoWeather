@@ -1,0 +1,51 @@
+{
+  "name": "xenoweather",
+  "version": "1.10.29",
+  "private": true,
+  "author": "XenoWeather",
+  "description": "XenoWeather — fictional solar-system weather, with real Earth weather via multiple providers",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:dir": "\"C:\\Users\\gebilaowang66662\\node_modules\\.bin\\electron-builder.cmd\" --win --x64 --dir",
+    "dist": "\"C:\\Users\\gebilaowang66662\\node_modules\\.bin\\electron-builder.cmd\" --win --x64 zip",
+    "dist:portable": "\"C:\\Users\\gebilaowang66662\\node_modules\\.bin\\electron-builder.cmd\" --win --x64 portable"
+  },
+  "build": {
+    "appId": "com.xenoweather.desktop",
+    "productName": "XenoWeather",
+    "electronVersion": "45.5.0",
+    "electronDist": "C:/Users/gebilaowang66662/AppData/Roaming/npm/node_modules/electron/dist",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "css/**/*",
+      "js/**/*",
+      "assets/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "icon": "assets/icon.ico",
+      "signExecutable": false,
+      "artifactName": "XenoWeather-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "XenoWeather-${version}-portable.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "XenoWeather"
+    }
+  }
+}
