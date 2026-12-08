@@ -1,5 +1,13 @@
 # XenoWeather changelog
 
+## 1.10.31
+
+* Earth: each fictional weather now picks its own sky (clear / partly / overcast / rain /
+  storm / snow / fog / haze / wind) instead of always using the cloudy one.
+* Earth: the night scene and its is-night overlay now apply like every other station.
+* QWeather: fog / rain / snow / thunder codes have no night variant, so the scan was
+  always lit as day; it now follows the observation clock.
+
 ## 1.10.30
 
 * Android: dialogs stay inside the visible viewport when the keyboard opens, so the

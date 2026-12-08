@@ -576,13 +576,18 @@
     const value = String(icon || '');
     if (/夜/.test(value)) return false;
     if (/日|昼/.test(value)) return true;
+    const hasClock = /[T ]\d{2}:\d{2}/.test(String(obsTime || ''));
+    const hour = hasClock ? clockToHours(obsTime) : new Date().getHours();
     const code = Number(value);
     if (Number.isFinite(code) && code > 0) {
       const offset = code % 100;
       if (offset >= 50 && offset < 60) return false;
-      return true;
+      // Only the 1xx family has a night counterpart (100 day / 150 night).
+      // Rain, snow, thunder and fog codes are identical day and night, so the
+      // code alone would always read as "day" and the scene would never turn.
+      if (code >= 100 && code < 200 && offset >= 0 && offset <= 9) return true;
+      return hour >= 6 && hour < 19;
     }
-    const hour = clockToHours(obsTime);
     return hour >= 6 && hour < 19;
   }
 

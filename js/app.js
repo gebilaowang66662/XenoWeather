@@ -1036,6 +1036,53 @@
     }
   };
 
+  // Earth's fictional weather pool carries icons, not categories: map them onto
+  // the scene palettes so each default condition gets its own sky (and its own
+  // night variant) instead of every station looking like "cloudy".
+  const EARTH_ICON_SCENE = {
+    clear: 'clear',
+    sun: 'clear',
+    heat: 'clear',
+    frost: 'clear',
+    clouds: 'cloudy',
+    cloud: 'cloudy',
+    drizzle: 'rain',
+    rain: 'rain',
+    shower: 'rain',
+    storm: 'storm',
+    thunder: 'storm',
+    hail: 'storm',
+    tornado: 'storm',
+    snow: 'snow',
+    blizzard: 'snow',
+    sleet: 'snow',
+    fog: 'fog',
+    mist: 'fog',
+    haze: 'haze',
+    ash: 'haze',
+    smoke: 'haze',
+    dust: 'haze',
+    wind: 'wind'
+  };
+
+  function earthSceneCategory(location) {
+    const icon = String(
+      (location &&
+        location.condition &&
+        (location.condition.icon || location.condition.label)) ||
+        ''
+    ).toLowerCase();
+    const label = String(
+      (location && location.condition && location.condition.label) || ''
+    );
+    if (icon === 'clouds' || icon === 'cloud') {
+      if (/局部|partly/i.test(label)) return 'partly';
+      if (/阴|overcast/i.test(label)) return 'overcast';
+      return 'cloudy';
+    }
+    return EARTH_ICON_SCENE[icon] || 'cloudy';
+  }
+
   function weatherTheme(category, isDay) {
     const scene = EARTH_SCENES[category] || EARTH_SCENES.cloudy;
     const palette = scene[isDay ? 'day' : 'night'];
@@ -1224,10 +1271,12 @@
     if (placed.id !== 'earth') return placed;
     if (!realReady() || !state.real) {
       // Without live weather the Earth scene still has to know the local hour.
-      const category = placed.weatherCategory || 'cloudy';
+      const category = placed.weatherCategory || earthSceneCategory(placed);
+      const isDay = localIsDay();
       return Object.assign({}, placed, {
-        isDay: localIsDay(),
-        theme: weatherTheme(category, localIsDay())
+        isDay,
+        weatherCategory: category,
+        theme: weatherTheme(category, isDay)
       });
     }
     return mergeReal(placed, state.real);
@@ -1974,7 +2023,7 @@
           : localIsDay();
     dom.body.classList.toggle(
       'is-night',
-      !sceneIsDay && location.id !== 'earth'
+      !sceneIsDay
     );
 
     applyTheme(location);
