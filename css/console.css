@@ -1011,6 +1011,104 @@ body[data-weather="rain"] .plume {
   width: min(640px, calc(100% - 28px));
 }
 
+/* Planet dossier: previous / next planet sit on either side of the panel. */
+.science-shell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: min(760px, calc(100% - 16px));
+  min-width: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.science-shell .modal__panel--science {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 640px;
+  min-width: 0;
+}
+
+.science-nav {
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(18, 14, 10, 0.74);
+  color: var(--text, #f4efe8);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s var(--ease-out, ease);
+}
+
+.science-nav svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.science-nav:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.42);
+  transform: scale(1.05);
+}
+
+.science-nav:active {
+  transform: scale(0.95);
+}
+
+@media (max-width: 700px) {
+  .science-shell {
+    position: relative;
+    display: block;
+    width: calc(100% - 12px);
+  }
+
+  .science-shell .modal__panel--science {
+    width: 100%;
+    max-width: none;
+  }
+
+  .science-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 6;
+    width: 36px;
+    height: 36px;
+    transform: translateY(-50%);
+    background: rgba(12, 9, 7, 0.82);
+  }
+
+  .science-nav--prev {
+    left: -4px;
+  }
+
+  .science-nav--next {
+    right: -4px;
+  }
+
+  .science-nav:hover {
+    transform: translateY(-50%) scale(1.05);
+  }
+
+  .science-nav:active {
+    transform: translateY(-50%) scale(0.95);
+  }
+}
+
 /* Search row in the observatory picker */
 
 .search-row {
@@ -2239,4 +2337,40 @@ body.is-fullscreen #win-full .win-btn__exit {
   .modal[open] {
     transform: translateY(var(--vv-top, 0px));
   }
+}
+/* Dossier header stays reachable while the body scrolls (phones especially:
+   the imagery panel makes the body tall). No backdrop-filter here — phones
+   disable it globally — so the sticky bar uses an opaque gradient instead. */
+.science-shell .modal__panel--science {
+  padding-top: 0;
+}
+
+.science-shell .modal__panel--science > .modal__head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  /* Full-bleed: the bar must cover the panel gutters, otherwise scrolling
+     text shows through beside the title. The panel padding is 23px up to
+     700px and 32px above it (see styles.css). */
+  margin: 0 -23px 12px;
+  padding: 20px 23px 12px;
+  background: linear-gradient(
+    180deg,
+    rgba(20, 15, 11, 1) 0%,
+    rgba(20, 15, 11, 1) 78%,
+    rgba(20, 15, 11, 0) 100%
+  );
+}
+
+@media (min-width: 701px) {
+  .science-shell .modal__panel--science > .modal__head {
+    margin: 0 -32px 12px;
+    padding: 20px 32px 12px;
+  }
+}
+
+.science-shell .modal__panel--science > .modal__head .close-btn {
+  /* keep the close target above the sticky gradient */
+  position: relative;
+  z-index: 1;
 }

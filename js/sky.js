@@ -37,6 +37,10 @@
       this._onVisibility = this._onVisibility.bind(this);
 
       this.pausedByScroll = false;
+      this.pausedByModal = false;
+      // A video portrait is the subject; the particle field behind it is
+      // invisible and its 60 fps canvas loop is pure waste while it plays.
+      this.pausedByVideo = false;
       this.resize();
       window.addEventListener('resize', this._onResize, { passive: true });
       document.addEventListener('visibilitychange', this._onVisibility);
@@ -64,6 +68,7 @@
         this.raf = null;
       } else if (!this.running) {
         this.running = true;
+        if (this.pausedByVideo || this.pausedByModal) return;
         this.lastTime = 0;
         this.raf = requestAnimationFrame(this._loop);
       }
@@ -81,6 +86,47 @@
       this.buildStars();
       this.buildParticles();
       if (this.reduced) this.drawStatic();
+    }
+
+    // A dialog over the sky needs its backdrop-filter re-blurred every frame if
+    // anything behind it keeps moving, so the field stops while one is open.
+    setModalPaused(on) {
+      const next = Boolean(on);
+      if (this.pausedByModal === next) return;
+      this.pausedByModal = next;
+      if (next) {
+        if (this.raf) cancelAnimationFrame(this.raf);
+        this.raf = null;
+      } else if (
+        this.running &&
+        !this.reduced &&
+        !this.pausedByVideo &&
+        !this.raf
+      ) {
+        this.lastTime = 0;
+        this.raf = requestAnimationFrame(this._loop);
+      }
+    }
+
+    // Video portraits pause the particle loop. Images keep it, because the
+    // falling particles are part of the photo's atmosphere.
+    setCoverPaused(on) {
+      const next = Boolean(on);
+      if (this.pausedByVideo === next) return;
+      this.pausedByVideo = next;
+      if (next) {
+        if (this.raf) cancelAnimationFrame(this.raf);
+        this.raf = null;
+      } else if (
+        this.running &&
+        !this.reduced &&
+        !this.pausedByModal &&
+        !this.pausedByScroll &&
+        !this.raf
+      ) {
+        this.lastTime = 0;
+        this.raf = requestAnimationFrame(this._loop);
+      }
     }
 
     setMode(mode, options) {
@@ -112,6 +158,48 @@
           glint: Math.random() > 0.9
         });
       }
+      // Only a third of the field twinkles per frame; the rest is baked into an
+      // offscreen layer and blitted in one call (210 arcs per frame was the
+      // single most expensive thing this canvas did).
+      this.twinkleStars = this.stars.filter((star, index) => index % 3 === 0);
+      this.buildStarLayer();
+    }
+
+    buildStarLayer() {
+      const width = this.canvas.width;
+      const height = this.canvas.height;
+      if (!width || !height) return;
+      let layer = this.starLayer;
+      if (!layer || layer.width !== width || layer.height !== height) {
+        layer = document.createElement('canvas');
+        layer.width = width;
+        layer.height = height;
+        this.starLayer = layer;
+      }
+      const ctx = layer.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.fillStyle = 'rgba(232, 241, 255, 1)';
+      for (const star of this.stars) {
+        if (this.twinkleStars.indexOf(star) !== -1) continue;
+        ctx.globalAlpha = star.alpha;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.r, 0, TAU);
+        ctx.fill();
+        if (star.glint) {
+          ctx.globalAlpha = star.alpha * 0.45;
+          ctx.strokeStyle = 'rgba(220, 237, 255, 1)';
+          ctx.lineWidth = 0.55;
+          ctx.beginPath();
+          ctx.moveTo(star.x - star.r * 4, star.y);
+          ctx.lineTo(star.x + star.r * 4, star.y);
+          ctx.moveTo(star.x, star.y - star.r * 4);
+          ctx.lineTo(star.x, star.y + star.r * 4);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
     }
 
     buildParticles() {
@@ -373,7 +461,16 @@
 
     _drawStars(now) {
       const ctx = this.ctx;
-      for (const s of this.stars) {
+      // Blit the baked field first (device pixels), then animate only the
+      // twinkling subset on top.
+      if (this.starLayer) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.drawImage(this.starLayer, 0, 0);
+        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      }
+      const list = this.twinkleStars || this.stars;
+      for (const s of list) {
         const twinkle = this.reduced
           ? 1
           : 0.74 + Math.sin(now * 0.001 * s.speed + s.phase) * 0.26;
@@ -603,6 +700,10 @@
 
     _loop(now) {
       if (!this.running) return;
+      if (this.pausedByModal || this.pausedByVideo) {
+        this.raf = null;
+        return;
+      }
       // The canvas is a fixed backdrop: redrawing it on every scroll frame is
       // pure waste, so scrolling pauses the loop and it resumes shortly after.
       if (this.pausedByScroll) {

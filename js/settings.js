@@ -139,7 +139,7 @@
     }
     if (dom.providerDocs) {
       dom.providerDocs.innerHTML = meta.docs
-        ? `获取 Key：<a href="${meta.docs}" target="_blank" rel="noreferrer">${meta.docs}</a>`
+        ? `${hintText('获取 Key：', 'Get key: ')}<a href="${meta.docs}" target="_blank" rel="noreferrer">${meta.docs}</a>`
         : '';
       dom.providerDocs.hidden = !meta.docs;
     }
@@ -674,8 +674,10 @@ function showSponsorGuide(pay, saved) {
     renderLocation();
     renderProviders();
     if (dom.cityHint) {
-      dom.cityHint.textContent =
-        '在手机上使用「我的位置」需要授予定位权限；浏览器需在 https 或 localhost 下才能定位。';
+      dom.cityHint.textContent = hintText(
+        '在手机上使用「我的位置」需要授予定位权限；浏览器需在 https 或 localhost 下才能定位。',
+        'On phones, "Use my location" needs permission; browsers need https or localhost.'
+      );
     }
     if (dom.cityResults) dom.cityResults.innerHTML = '';
     dom.dialog.showModal();

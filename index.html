@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#6f3f15">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://customer-api.open-meteo.com https://api.caiyunapp.com https://api.openweathermap.org https://*.qweather.com https://*.qweatherapi.com;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://customer-api.open-meteo.com https://api.caiyunapp.com https://api.openweathermap.org https://*.qweather.com https://*.qweatherapi.com;">
   <meta name="description" content="XenoWeather 是一个虚构的太阳系天气应用。查看太阳、八大行星、月球与卫星的娱乐天气和真实科普数据。">
   <meta property="og:title" content="XenoWeather · 太阳系非官方气象台">
   <meta property="og:description" content="十五个太阳系目的地，十五种完全虚构的天气。">
@@ -14,6 +14,7 @@
   <title>XenoWeather · 太阳系非官方气象台</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/portraits.css">
   <link rel="stylesheet" href="css/console.css">
   <link rel="stylesheet" href="css/custom.css">
 </head>
@@ -33,6 +34,7 @@
   </div>
 
   <div class="scene" id="scene" aria-hidden="true">
+    <canvas class="scene-gl" id="scene-gl" aria-hidden="true"></canvas>
     <div class="sky"></div>
     <div class="sun"></div>
     <div class="orb"></div>
@@ -52,6 +54,19 @@
     </div>
     <canvas id="weather-canvas"></canvas>
     <div class="bands"></div>
+    <div class="portrait" id="portrait" hidden aria-hidden="true">
+      <div class="portrait__wash">
+        <canvas class="portrait__wash-gl" aria-hidden="true" hidden></canvas>
+        <div class="portrait__wash-media" data-wash="a" hidden></div>
+        <div class="portrait__wash-media" data-wash="b" hidden></div>
+      </div>
+      <div class="portrait__photo">
+        <img alt="" decoding="async">
+        <video muted loop playsinline preload="metadata" disablepictureinpicture hidden></video>
+      </div>
+      <div class="portrait__scrim"></div>
+      <div class="portrait__noise"></div>
+    </div>
     <div class="terrain">
       <div class="terrain__image" id="terrain-image"></div>
     </div>
@@ -302,18 +317,26 @@
   </dialog>
 
   <dialog class="modal" id="science-dialog" aria-labelledby="science-title">
-    <div class="modal__panel modal__panel--science">
-      <header class="modal__head">
-        <div>
-          <p class="kicker">PLANET DOSSIER</p>
-          <h2 id="science-title" data-i18n="science.title">行星档案</h2>
-          <p class="modal__intro" id="science-tagline"></p>
-        </div>
-        <button class="close-btn" id="close-science" type="button" aria-label="关闭行星档案" data-i18n-aria="science.closeAria">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
-        </button>
-      </header>
-      <div class="science-body" id="science-body"></div>
+    <div class="science-shell">
+      <button class="science-nav science-nav--prev" id="science-prev" type="button" aria-label="上一个星球" data-i18n-aria="science.prevAria">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"></path></svg>
+      </button>
+      <div class="modal__panel modal__panel--science">
+        <header class="modal__head">
+          <div>
+            <p class="kicker">PLANET DOSSIER</p>
+            <h2 id="science-title" data-i18n="science.title">行星档案</h2>
+            <p class="modal__intro" id="science-tagline"></p>
+          </div>
+          <button class="close-btn" id="close-science" type="button" aria-label="关闭行星档案" data-i18n-aria="science.closeAria">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </header>
+        <div class="science-body" id="science-body"></div>
+      </div>
+      <button class="science-nav science-nav--next" id="science-next" type="button" aria-label="下一个星球" data-i18n-aria="science.nextAria">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
+      </button>
     </div>
   </dialog>
 
@@ -330,6 +353,17 @@
         </button>
       </header>
       <form class="editor-form" id="editor-form" novalidate>
+        <div class="editor-ai">
+          <div class="editor-ai__row">
+            <button class="text-link" type="button" id="editor-ai-copy">AI 填数据</button>
+            <button class="text-link" type="button" id="editor-ai-paste">粘贴 AI 结果</button>
+          </div>
+          <textarea id="editor-ai-input" rows="3" spellcheck="false" placeholder="AI 返回的 JSON 会粘贴到这里，然后点「填入」"></textarea>
+          <div class="editor-ai__row">
+            <button class="editor-ai__apply" type="button" id="editor-ai-apply">填入</button>
+            <span class="editor-ai__hint" id="editor-ai-hint"></span>
+          </div>
+        </div>
         <div class="editor-grid">
           <label class="field">
             <span><span data-i18n="editor.planet">天体名称</span><em>*</em></span>
@@ -590,6 +624,15 @@
         </section>
 
         <section class="settings-tab-panel" data-panel="about" hidden>
+          <section class="settings-block settings-block--cache">
+            <div class="settings-block__head">
+              <h3>缓存</h3>
+              <button class="text-link" id="cache-refresh" type="button">刷新</button>
+              <button class="text-link" id="cache-open" type="button">打开文件夹</button>
+              <button class="text-link" id="cache-prune" type="button">清理未使用</button>
+            </div>
+            <p class="settings-location" id="cache-usage">统计中…</p>
+          </section>
           <div class="about-card">
             <div class="about-brand">
               <span class="about-brand__name"><strong>XENO</strong>WEATHER</span>
@@ -718,6 +761,17 @@
     </div>
   </dialog>
 
+  <dialog class="modal modal--confirm" id="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="modal__panel modal__panel--confirm">
+      <h2 class="confirm__title" id="confirm-title"></h2>
+      <p class="confirm__body" id="confirm-body"></p>
+      <div class="confirm__actions">
+        <button class="confirm__btn" type="button" id="confirm-cancel" data-confirm="cancel"></button>
+        <button class="confirm__btn confirm__btn--danger" type="button" id="confirm-ok" data-confirm="ok"></button>
+      </div>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <noscript>
@@ -733,8 +787,12 @@
   <script src="js/i18n-scene.js"></script>
   <script src="js/i18n-places.js"></script>
   <script src="js/cities.js"></script>
+  <script src="js/washgl.js"></script>
+  <script src="js/presets.js"></script>
+  <script src="js/portraits.js"></script>
   <script src="js/weather.js"></script>
   <script src="js/sky.js"></script>
+  <script src="js/scenewgl.js"></script>
   <script src="js/station-editor.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/app.js"></script>

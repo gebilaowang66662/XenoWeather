@@ -6,8 +6,8 @@
 param(
   [string]$SdkPath = 'E:\(F)GE REN XIB XI\code\AndroidSDK',
   [string]$KeystorePass = 'xenoweather',
-  [string]$VersionName = '1.1.0',
-  [int]$VersionCode = 13,
+  [string]$VersionName = '1.10.29',
+  [int]$VersionCode = 64,
   [int]$TargetSdk = 36
 )
 
@@ -34,6 +34,10 @@ Copy-Item (Join-Path $proj 'js') (Join-Path $assetsDst 'js') -Recurse
 New-Item -ItemType Directory -Path (Join-Path $assetsDst 'assets') -Force | Out-Null
 Copy-Item (Join-Path $proj 'assets\favicon.svg') (Join-Path $assetsDst 'assets\favicon.svg')
 Copy-Item (Join-Path $proj 'assets\sponsor') (Join-Path $assetsDst 'assets\sponsor') -Recurse
+Copy-Item (Join-Path $proj 'assets\photos') (Join-Path $assetsDst 'assets\photos') -Recurse
+if (Test-Path (Join-Path $proj 'assets\presets')) {
+  Copy-Item (Join-Path $proj 'assets\presets') (Join-Path $assetsDst 'assets\presets') -Recurse
+}
 
 Write-Output '== clean =='
 foreach ($d in @('res', 'apk', 'gen', 'classes', 'dex')) {

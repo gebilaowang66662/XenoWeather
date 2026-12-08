@@ -5,6 +5,42 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, Menu, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
+const http = require('node:http');
+const { pathToFileURL } = require('node:url');
+
+// A startup failure must be visible. Without this the window simply never
+// appears (or stays blank), which reads as "double-clicking does nothing".
+let startupFailureShown = false;
+function reportStartupFailure(title, detail) {
+  const text = String(detail || '未知错误').slice(0, 4000);
+  try {
+    console.error(title, text);
+  } catch (error) {
+    /* no console attached */
+  }
+  if (startupFailureShown) return;
+  startupFailureShown = true;
+  try {
+    dialog.showErrorBox(
+      title,
+      text +
+        '\n\n可以尝试：\n' +
+        '· 关闭程序后重新打开\n' +
+        '· 删除 %APPDATA%\\XenoWeather 再启动\n' +
+        '· 重新解压一份完整的程序目录'
+    );
+  } catch (error) {
+    /* a dialog is best effort only */
+  }
+}
+
+process.on('uncaughtException', (error) => {
+  reportStartupFailure('XenoWeather 运行出错', (error && error.stack) || error);
+});
+process.on('unhandledRejection', (error) => {
+  reportStartupFailure('XenoWeather 后台任务出错', (error && error.stack) || error);
+});
 
 const ROOT = path.join(__dirname, '..');
 const INDEX = path.join(ROOT, 'index.html');
@@ -55,6 +91,8 @@ function isAllowedHost(hostname) {
 }
 
 let mainWindow = null;
+let appServer = null;
+let appBaseUrl = '';
 let watcher = null;
 let reloadTimer = null;
 
@@ -210,6 +248,282 @@ function installProviderBridge() {
   });
 }
 
+// The cache lives next to the app once it is packaged, so the whole thing is
+// portable and nothing is hidden in %APPDATA%. Development keeps the old
+// location to avoid writing into node_modules.
+function videoCacheDir() {
+  const dir = app.isPackaged
+    ? path.join(path.dirname(app.getPath('exe')), 'media-cache')
+    : path.join(app.getPath('userData'), 'media-cache');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+// Older builds kept the cache in %APPDATA%. Copy those files next to the app
+// once, so a portable folder has everything and the records keep working.
+function migrateLegacyCache() {
+  if (!app.isPackaged) return 0;
+  const legacy = path.join(app.getPath('userData'), 'media-cache');
+  const target = videoCacheDir();
+  if (!fs.existsSync(legacy) || path.resolve(legacy) === path.resolve(target)) {
+    return 0;
+  }
+  let copied = 0;
+  try {
+    for (const name of fs.readdirSync(legacy)) {
+      const from = path.join(legacy, name);
+      const to = path.join(target, name);
+      try {
+        if (!fs.statSync(from).isFile()) continue;
+        if (fs.existsSync(to)) continue;
+        fs.copyFileSync(from, to);
+        copied += 1;
+      } catch (error) {
+        /* skip unreadable file */
+      }
+    }
+  } catch (error) {
+    return copied;
+  }
+  return copied;
+}
+
+// Upgrading usually means extracting a new folder next to the old one. Pull any
+// cache files from those sibling folders so videos survive the update.
+function migrateSiblingCaches() {
+  if (!app.isPackaged) return 0;
+  const exeDir = path.dirname(app.getPath('exe'));
+  const parent = path.dirname(exeDir);
+  const target = videoCacheDir();
+  let copied = 0;
+  let entries = [];
+  try {
+    entries = fs.readdirSync(parent);
+  } catch (error) {
+    return 0;
+  }
+  for (const entry of entries) {
+    if (!/^XenoWeather-/i.test(entry)) continue;
+    const cache = path.join(parent, entry, 'media-cache');
+    if (path.resolve(cache) === path.resolve(target)) continue;
+    if (!fs.existsSync(cache)) continue;
+    let names = [];
+    try {
+      names = fs.readdirSync(cache);
+    } catch (error) {
+      continue;
+    }
+    for (const name of names) {
+      const from = path.join(cache, name);
+      const to = path.join(target, name);
+      try {
+        if (!fs.statSync(from).isFile()) continue;
+        if (fs.existsSync(to)) continue;
+        fs.copyFileSync(from, to);
+        copied += 1;
+      } catch (error) {
+        /* skip */
+      }
+    }
+  }
+  return copied;
+}
+
+function cacheFileUrl(name) {
+  const clean = String(name || '').trim();
+  if (!clean || clean.includes('..') || /[\\/]/.test(clean)) return '';
+  const file = path.join(videoCacheDir(), clean);
+  if (!fs.existsSync(file)) return '';
+  return pathToFileURL(file).toString();
+}
+
+function installVideoCache() {
+  // requestId -> AbortController, so the page can cancel an ongoing download.
+  const cacheControllers = new Map();
+  ipcMain.on('xeno:cancel-cache', (event, requestId) => {
+    const controller = cacheControllers.get(String(requestId || ''));
+    if (!controller) return;
+    try {
+      controller.abort();
+    } catch (error) {
+      /* already aborted */
+    }
+  });
+
+  ipcMain.handle('xeno:cache-open', async () => {
+    const dir = videoCacheDir();
+    const error = await shell.openPath(dir);
+    return { dir, error: String(error || '') };
+  });
+
+  ipcMain.handle('xeno:cache-resolve', (event, name) => cacheFileUrl(name));
+
+  ipcMain.handle('xeno:cache-stats', () => {
+    const dir = videoCacheDir();
+    let bytes = 0;
+    let count = 0;
+    try {
+      for (const name of fs.readdirSync(dir)) {
+        try {
+          const info = fs.statSync(path.join(dir, name));
+          if (info.isFile()) {
+            bytes += info.size;
+            count += 1;
+          }
+        } catch (error) {
+          /* skip */
+        }
+      }
+    } catch (error) {
+      /* directory missing */
+    }
+    return { dir, count, bytes };
+  });
+
+  // Deletes every cached file that no record points at any more.
+  ipcMain.handle('xeno:cache-prune', (event, keepNames) => {
+    const dir = videoCacheDir();
+    const keep = new Set(
+      (Array.isArray(keepNames) ? keepNames : []).map((name) => String(name))
+    );
+    let freed = 0;
+    let removed = 0;
+    try {
+      for (const name of fs.readdirSync(dir)) {
+        if (keep.has(name)) continue;
+        const file = path.join(dir, name);
+        try {
+          const info = fs.statSync(file);
+          if (!info.isFile()) continue;
+          fs.unlinkSync(file);
+          freed += info.size;
+          removed += 1;
+        } catch (error) {
+          /* in use */
+        }
+      }
+    } catch (error) {
+      /* directory missing */
+    }
+    return { removed, freed };
+  });
+
+  // Removing a record also removes the file it was playing from.
+  ipcMain.handle('xeno:cache-delete', (event, nameOrUrl) => {
+    const dir = videoCacheDir();
+    const raw = String(nameOrUrl || '');
+    const name = raw.includes('/') ? decodeURIComponent(raw.split('/').pop()) : raw;
+    if (!name || name.includes('..') || /[\\/]/.test(name)) return false;
+    const file = path.join(dir, name);
+    if (path.dirname(file) !== dir) return false;
+    try {
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  });
+
+  ipcMain.handle('xeno:cache-video', async (event, rawUrl, requestId) => {
+    let lastReport = 0;
+    const report = (received, total, force) => {
+      if (!requestId) return;
+      const now = Date.now();
+      // ~10 updates per second is plenty for a progress label.
+      if (!force && now - lastReport < 100 && received !== total) return;
+      lastReport = now;
+      try {
+        event.sender.send('xeno:cache-progress', {
+          id: String(requestId),
+          received,
+          total
+        });
+      } catch (error) {
+        /* the window may be gone */
+      }
+    };
+    try {
+      const target = new URL(String(rawUrl));
+      if (target.protocol !== 'https:' && target.protocol !== 'http:') {
+        throw new Error('只允许 HTTP(S) 视频链接');
+      }
+      const cacheDir = videoCacheDir();
+      fs.mkdirSync(cacheDir, { recursive: true });
+      const hash = crypto
+        .createHash('sha1')
+        .update(target.toString())
+        .digest('hex');
+      const existing = fs
+        .readdirSync(cacheDir)
+        .find((name) => name.startsWith(hash + '.'));
+      if (existing) {
+        const size = fs.statSync(path.join(cacheDir, existing)).size;
+        report(size, size, true);
+        return pathToFileURL(path.join(cacheDir, existing)).toString();
+      }
+      const controller = new AbortController();
+      if (requestId) cacheControllers.set(String(requestId), controller);
+      const timer = setTimeout(() => controller.abort(), 180000);
+      let response;
+      try {
+        response = await fetch(target.toString(), {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'XenoWeather/1.0 (desktop)' }
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const total = Number(response.headers.get('content-length') || 0);
+      report(0, total, true);
+      // Stream the body so the page can show a real percentage.
+      let buffer;
+      if (response.body && typeof response.body.getReader === 'function') {
+        const reader = response.body.getReader();
+        const chunks = [];
+        let received = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = Buffer.from(value);
+          chunks.push(chunk);
+          received += chunk.length;
+          report(received, total);
+        }
+        buffer = Buffer.concat(chunks);
+      } else {
+        buffer = Buffer.from(await response.arrayBuffer());
+        report(buffer.length, total);
+      }
+      if (buffer.length > 200 * 1024 * 1024) {
+        throw new Error('视频文件过大（上限 200MB）');
+      }
+      const type = String(response.headers.get('content-type') || '');
+      const extension = /webm/i.test(type)
+        ? '.webm'
+        : /ogg/i.test(type)
+          ? '.ogv'
+          : '.mp4';
+      const file = path.join(cacheDir, hash + extension);
+      fs.writeFileSync(file, buffer);
+      report(buffer.length, buffer.length, true);
+      return pathToFileURL(file).toString();
+    } catch (error) {
+      if (error && error.name === 'AbortError' && requestId) {
+        try {
+          event.sender.send('xeno:cache-progress', { id: String(requestId), cancelled: true });
+        } catch (sendError) {
+          // window gone
+        }
+      }
+    } finally {
+      if (requestId) cacheControllers.delete(String(requestId));
+    }
+  });
+}
+
 function installLiveReload(win) {
   if (app.isPackaged) return;
   const ignored = /([\\/])(dist|node_modules|screenshots|\.git|electron)([\\/])/;
@@ -236,6 +550,90 @@ function installLiveReload(win) {
   } catch (error) {
     /* live reload is optional */
   }
+}
+
+function startAppServer() {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((request, response) => {
+      try {
+        const requestUrl = new URL(
+          String(request.url || '/'),
+          'http://127.0.0.1'
+        );
+        if (requestUrl.pathname === '/__video') {
+          const videoPath = requestUrl.searchParams.get('path') || '';
+          if (!videoPath || !fs.existsSync(videoPath)) {
+            response.writeHead(404);
+            response.end('Not found');
+            return;
+          }
+          const stat = fs.statSync(videoPath);
+          const extension = path.extname(videoPath).toLowerCase();
+          response.writeHead(200, {
+            'Content-Type':
+              extension === '.webm'
+                ? 'video/webm'
+                : extension === '.ogv'
+                  ? 'video/ogg'
+                  : 'video/mp4',
+            'Content-Length': stat.size,
+            'Cache-Control': 'no-cache'
+          });
+          fs.createReadStream(videoPath).pipe(response);
+          return;
+        }
+        let requestPath = decodeURIComponent(requestUrl.pathname);
+        if (requestPath === '/') requestPath = '/index.html';
+        const filePath = path.normalize(path.join(ROOT, requestPath));
+        if (!filePath.startsWith(ROOT)) {
+          response.writeHead(403);
+          response.end('Forbidden');
+          return;
+        }
+        fs.stat(filePath, (error, stat) => {
+          if (error || !stat.isFile()) {
+            response.writeHead(404, { 'Content-Type': 'text/plain' });
+            response.end('Not found');
+            return;
+          }
+          const extension = path.extname(filePath).toLowerCase();
+          const types = {
+            '.html': 'text/html; charset=utf-8',
+            '.css': 'text/css; charset=utf-8',
+            '.js': 'application/javascript; charset=utf-8',
+            '.mjs': 'application/javascript; charset=utf-8',
+            '.json': 'application/json; charset=utf-8',
+            '.svg': 'image/svg+xml',
+            '.png': 'image/png',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.webp': 'image/webp',
+            '.gif': 'image/gif',
+            '.wasm': 'application/wasm',
+            '.mp4': 'video/mp4',
+            '.webm': 'video/webm'
+          };
+          response.writeHead(200, {
+            'Content-Type': types[extension] || 'application/octet-stream',
+            'Content-Length': stat.size,
+            'Cache-Control': 'no-cache'
+          });
+          const stream = fs.createReadStream(filePath);
+          stream.pipe(response);
+          stream.on('error', () => response.destroy());
+        });
+      } catch (error) {
+        response.writeHead(500);
+        response.end('Server error');
+      }
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      appServer = server;
+      appBaseUrl = `http://127.0.0.1:${server.address().port}/`;
+      resolve();
+    });
+  });
 }
 
 function createWindow() {
@@ -291,9 +689,47 @@ function createWindow() {
   }
 
   mainWindow = new BrowserWindow(windowOptions);
+  let windowShown = false;
+  mainWindow.webContents.on('did-fail-load', (event, code, desc, url, isMainFrame) => {
+    if (isMainFrame === false) return;
+    reportStartupFailure(
+      'XenoWeather 界面加载失败',
+      `错误码 ${code}（${desc || '未知'}）\n${url || INDEX}`
+    );
+  });
+  mainWindow.webContents.on('render-process-gone', (event, details) => {
+    reportStartupFailure(
+      'XenoWeather 渲染进程已退出',
+      `原因：${(details && details.reason) || 'unknown'}（退出码 ${
+        (details && details.exitCode) ?? '?'
+      }）`
+    );
+  });
+  mainWindow.webContents.on('preload-error', (event, file, error) => {
+    reportStartupFailure(
+      'XenoWeather 预加载脚本出错',
+      `${file}\n${(error && error.stack) || error}`
+    );
+  });
 
-  mainWindow.loadFile(INDEX);
+  mainWindow.loadFile(INDEX).catch((error) => {
+    reportStartupFailure('XenoWeather 无法打开界面文件', (error && error.stack) || error);
+  });
+
+  // A missing ready-to-show is exactly the "nothing happens" case: surface it
+  // instead of leaving an invisible window behind.
+  const showTimer = setTimeout(() => {
+    if (windowShown || (mainWindow && mainWindow.isDestroyed())) return;
+    reportStartupFailure(
+      'XenoWeather 界面启动超时',
+      '主界面在 20 秒内没有完成首次绘制，已强制显示窗口。'
+    );
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show();
+  }, 20000);
+
   mainWindow.once('ready-to-show', () => {
+    windowShown = true;
+    clearTimeout(showTimer);
     mainWindow.show();
     readyForState = true;
 
@@ -332,6 +768,7 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (appBaseUrl && url.startsWith(appBaseUrl)) return;
     if (!url.startsWith('file://')) {
       event.preventDefault();
       if (/^https?:/i.test(url)) shell.openExternal(url);
@@ -410,16 +847,20 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   try {
     installProviderBridge();
+    installVideoCache();
+    try {
+      const moved = migrateLegacyCache() + migrateSiblingCaches();
+      if (moved) console.log('[cache] migrated ' + moved + ' file(s) next to the app');
+    } catch (error) {
+      /* migration is best effort */
+    }
     installWindowControls();
     createWindow();
   } catch (error) {
-    dialog.showErrorBox(
-      'XenoWeather 启动失败',
-      String((error && error.stack) || error)
-    );
+    reportStartupFailure('XenoWeather 启动失败', (error && error.stack) || error);
     app.quit();
     return;
   }
@@ -430,4 +871,11 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('will-quit', () => {
+  if (appServer) {
+    appServer.close();
+    appServer = null;
+  }
 });

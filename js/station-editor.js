@@ -120,6 +120,162 @@
     };
   }
 
+  // ---------------------------------------------------------------
+  // AI assist: copy a fill-in spec, paste the JSON the model returns
+  // ---------------------------------------------------------------
+
+  const AI_FIELDS = {
+    planet: '天体名称（中文，2-10 字）',
+    site: '观测站名称（中文）',
+    planetEn: '天体英文名（全大写，可空）',
+    coords: '坐标，形如 12.0°N · 40.0°E',
+    temp: '当前温度，数字（摄氏度）',
+    high: '最高温度，数字',
+    low: '最低温度，数字',
+    condition: '天气描述（中文短句，如 硫酸云层 · 微风）',
+    icon: '图标：clear | clouds | rain | storm | snow | fog | dust',
+    pressure: '气压文本，如 1.2 bar',
+    wind: '风速文本，如 12 km/h',
+    visibility: '能见度文本，如 18 km',
+    gravity: '重力文本，如 0.8 g',
+    fact: '一句设定说明（中文，40 字以内）',
+    colorTop: '天空顶部颜色 #RRGGBB',
+    colorMid: '天空中部颜色 #RRGGBB',
+    colorHorizon: '地平线颜色 #RRGGBB',
+    colorAccent: '强调色 #RRGGBB',
+    effect: '天气效果：none | clouds | aurora | dust | rain | snow | storm',
+    terrain: '地形：mountains | dunes | ice | ocean | craters | city | gas',
+    orb: '天体球：none | small | large | ring'
+  };
+
+  function aiPrompt() {
+    const lines = [];
+    lines.push('你是 XenoWeather 的观测站数据生成器。');
+    lines.push('请只输出一个 JSON 对象，不要解释、不要 Markdown 代码块。');
+    lines.push('字段与要求：');
+    Object.keys(AI_FIELDS).forEach((key) => {
+      lines.push(`- ${key}: ${AI_FIELDS[key]}`);
+    });
+    lines.push('示例：');
+    lines.push(
+      JSON.stringify(
+        {
+          planet: '塔图因',
+          site: '沙丘观测站',
+          planetEn: 'TATOOINE',
+          coords: '12.0°N · 40.0°E',
+          temp: 42,
+          high: 47,
+          low: 31,
+          condition: '双日炙烤 · 干热风',
+          icon: 'clear',
+          pressure: '0.9 bar',
+          wind: '18 km/h',
+          visibility: '24 km',
+          gravity: '0.9 g',
+          fact: '双恒星系统里的沙漠行星，正午地表温度足以煎蛋。',
+          colorTop: '#2a1608',
+          colorMid: '#8a5220',
+          colorHorizon: '#f0b463',
+          colorAccent: '#ffcf7a',
+          effect: 'dust',
+          terrain: 'dunes',
+          orb: 'small'
+        },
+        null,
+        2
+      )
+    );
+    lines.push('现在请生成一个新的观测站配置。');
+    return lines.join('\n');
+  }
+
+  function aiHint(message) {
+    const hint = document.getElementById('editor-ai-hint');
+    if (hint) hint.textContent = message;
+  }
+
+  async function copyAiPrompt() {
+    const text = aiPrompt();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        throw new Error('no clipboard');
+      }
+      aiHint('提示词已复制，发给任意 AI，让它按格式返回 JSON。');
+    } catch (error) {
+      const box = document.getElementById('editor-ai-input');
+      if (box) {
+        box.value = text;
+        box.focus();
+        box.select();
+      }
+      aiHint('剪贴板不可用：提示词已填进下面的框，手动复制即可。');
+    }
+  }
+
+  async function pasteAiResult() {
+    const box = document.getElementById('editor-ai-input');
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text && box) {
+          box.value = text;
+          aiHint('已从剪贴板粘贴，点「填入」。');
+          return;
+        }
+      }
+      throw new Error('no clipboard');
+    } catch (error) {
+      if (box) box.focus();
+      aiHint('读取剪贴板失败：请手动粘贴到框里，再点「填入」。');
+    }
+  }
+
+  function applyAiResult() {
+    const box = document.getElementById('editor-ai-input');
+    if (!box) return;
+    let text = String(box.value || '').trim();
+    if (!text) {
+      aiHint('先把 AI 返回的 JSON 粘贴进来。');
+      return;
+    }
+    // Models love fenced blocks; strip them before parsing.
+    text = text.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '');
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start < 0 || end <= start) {
+      aiHint('没找到 JSON 对象，请确认内容完整。');
+      return;
+    }
+    let data;
+    try {
+      data = JSON.parse(text.slice(start, end + 1));
+    } catch (error) {
+      aiHint('JSON 解析失败，检查一下引号和逗号。');
+      return;
+    }
+    let filled = 0;
+    Object.keys(AI_FIELDS).forEach((key) => {
+      if (!(key in data)) return;
+      const value = data[key];
+      if (value === null || value === undefined) return;
+      setField(key, String(value));
+      filled += 1;
+    });
+    aiHint(filled ? `已填入 ${filled} 个字段，检查后保存。` : 'JSON 里没有可识别的字段。');
+  }
+
+  function bindAiAssist() {
+    const copy = document.getElementById('editor-ai-copy');
+    const paste = document.getElementById('editor-ai-paste');
+    const apply = document.getElementById('editor-ai-apply');
+    if (copy) copy.addEventListener('click', copyAiPrompt);
+    if (paste) paste.addEventListener('click', pasteAiResult);
+    if (apply) apply.addEventListener('click', applyAiResult);
+  }
+
   function showError(message) {
     if (!dom.error) return;
     dom.error.textContent = message;
@@ -399,6 +555,7 @@
     }
     dom.cancel.addEventListener('click', closeEditor);
     dom.form.addEventListener('submit', submit);
+    bindAiAssist();
 
     dom.remove.addEventListener('click', () => {
       if (!state.editingId) return;

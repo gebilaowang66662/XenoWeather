@@ -118,6 +118,43 @@ svg {
   pointer-events: none;
 }
 
+/* Station switches paint the new scene in a single frame. Letting the sky,
+   terrain and photo cross-fade produced a one-frame bright blend on Android,
+   which read as a flash; transitions are frozen for that frame only. */
+html.is-station-switch .scene,
+html.is-station-switch .scene * {
+  transition: none !important;
+}
+
+/* GPU scene backdrop (js/scenewgl.js): sky gradient, sun and the eleven cloud
+   blobs in one fragment shader. The CSS layers stay in the DOM as the fallback
+   and are only hidden once the renderer actually installed itself. */
+.scene-gl {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+body.scene-gpu .scene-gl {
+  display: block;
+}
+
+body.scene-gpu .sky,
+body.scene-gpu .sun,
+body.scene-gpu .cloudfield {
+  display: none !important;
+}
+
+/* A portrait + opaque colour field covers the scene completely; take the GPU
+   canvas out of the compositor as well until the photo is gone. */
+body.amb-covers .scene-gl {
+  display: none !important;
+}
+
 .sky {
   position: absolute;
   inset: -3%;
@@ -215,6 +252,30 @@ svg {
   transition:
     width 0.7s var(--ease-out),
     opacity 0.7s ease;
+  /* Low-power idle motion: compositor-only transform, no filter/background
+     animation. It keeps the empty (no-photo) scene alive without flashing. */
+  animation: orbIdle 14s ease-in-out infinite;
+  animation-play-state: paused;
+}
+
+body:not(.has-portrait) .orb {
+  animation-play-state: running;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb {
+    animation: none !important;
+  }
+}
+
+@keyframes orbIdle {
+  0%,
+  100% {
+    transform: rotate(-9deg) translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: rotate(-9deg) translate3d(-4vmax, 2.6vmax, 0) scale(1.05);
+  }
 }
 
 body[data-orb="bands"] .orb {
@@ -1007,6 +1068,15 @@ body[data-id="mars"] .lava {
 
 .temp__value {
   display: inline-block;
+}
+
+/* Phones: the display face is very tightly tracked and the digits touch on
+   Android. Give the temperature digits a little air without widening the
+   whole hero. */
+@media (max-width: 700px), (pointer: coarse) {
+  .temp__value {
+    letter-spacing: -0.03em;
+  }
 }
 
 .temp__deg {
@@ -2854,28 +2924,13 @@ body[data-id="mars"] .lava {
   animation: tabIn 0.2s ease both;
 }
 
-/* Phones: glass blur over the scrolling scene is the main cost of scrolling.
-   Plain translucent fills keep the look and make the page move smoothly. */
+/* Phones used to drop every backdrop blur to keep scrolling smooth. The sky is
+   now paused while a dialog is open, so the glass can come back for the small
+   surfaces. The full-screen ::backdrop stays a plain scrim: re-blurring the
+   whole viewport for every frame of a modal is the expensive part. */
 @media (max-width: 700px), (pointer: coarse) {
-  .brand__mark,
-  .condition-detail,
-  .chip,
-  .unit-btn,
-  .destination-btn,
-  .round-btn,
-  .close-btn,
-  .note-card,
-  .toast,
-  .modal__panel,
-  .sheet__head,
-  .settings-block,
   .modal::backdrop,
-  .modal__panel,
   .sheet::backdrop {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-  .settings-tabs {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
@@ -2895,30 +2950,10 @@ body {
   overscroll-behavior-y: contain;
 }
 
-/* Phones: skip the dialog fade-in entirely — the first paint already takes a
-   frame, and the fade made the content look like it flashed. */
-@media (max-width: 700px), (pointer: coarse) {
-  /* Opening stays instant (the fade looked like a flash), but the closing
-     animation has to run or the dialog just waited and then vanished. */
-  .modal[open]:not(.is-closing) {
-    animation: none !important;
-  }
-}
-
-/* Phones: the panel's 420ms fade/slide is what looked like a flash on open. */
-@media (max-width: 700px), (pointer: coarse) {
-  .modal__panel {
-    animation: none !important;
-  }
-}
-
-/* Phones: tab content appears instantly; the 200ms fade looked like a flash
-   on the taller panels (weather data / sponsor). */
-@media (max-width: 700px), (pointer: coarse) {
-  .settings-tab-panel.is-entering {
-    animation: none !important;
-  }
-}
+/* Phone parity: dialogs and settings tabs keep their motion. The open fade used
+   to be disabled because it read as a flash; the real cause was the scene
+   repainting behind the panel, and that is now handled by pausing the sky while
+   a dialog is open. */
 
 /* ---------------------------------------------------------
    List + dialog motion
@@ -3005,4 +3040,55 @@ body {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+}
+
+/* AI assist inside the custom observatory editor. */
+.editor-ai {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.editor-ai__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.editor-ai textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 62px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.28);
+  color: inherit;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.editor-ai__apply {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.editor-ai__apply:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.editor-ai__hint {
+  font-size: 0.76rem;
+  opacity: 0.7;
 }

@@ -163,6 +163,7 @@
     body: document.body,
     root: document.documentElement,
     sceneFlash: $('#scene-flash'),
+    sceneGl: $('#scene-gl'),
     canvas: $('#weather-canvas'),
     liveStatus: $('#live-status'),
     livePillText: $('#live-pill-text'),
@@ -238,6 +239,8 @@
     resetOrder: $('#reset-order'),
     scienceDialog: $('#science-dialog'),
     closeScience: $('#close-science'),
+    sciencePrev: $('#science-prev'),
+    scienceNext: $('#science-next'),
     scienceTitle: $('#science-title'),
     scienceTagline: $('#science-tagline'),
     scienceBody: $('#science-body'),
@@ -261,7 +264,8 @@
     real: null,
     realError: null,
     realFetching: false,
-    realStatus: 'idle'
+    realStatus: 'idle',
+    pendingScience: false
   };
 
   function localizeLocation(location) {
@@ -1140,11 +1144,93 @@
     });
   }
 
+  // Day and night follow the saved region's own clock, not the device clock:
+  // picking a city on the other side of the planet must flip the scene.
+  function activeTimeZone() {
+    const place = realSettings().location;
+    if (place && place.timezone && place.timezone !== 'auto') return place.timezone;
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch (error) {
+      return 'UTC';
+    }
+  }
+
+  function localHourIn(timeZone) {
+    try {
+      const formatted = new Intl.DateTimeFormat('en-GB', {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(new Date());
+      const hour = Number(String(formatted).slice(0, 2));
+      return Number.isFinite(hour) ? hour % 24 : new Date().getHours();
+    } catch (error) {
+      return new Date().getHours();
+    }
+  }
+
+  // Built-in cities carry no time zone, but they do carry a longitude, and
+  // one hour per 15° is close enough to flip the scene at the right time.
+  function localHour() {
+    const place = realSettings().location;
+    if (!place) return new Date().getHours();
+    if (place.timezone && place.timezone !== 'auto') {
+      return localHourIn(place.timezone);
+    }
+    if (typeof place.lon === 'number' && Number.isFinite(place.lon)) {
+      const now = new Date();
+      const utc = now.getUTCHours() + now.getUTCMinutes() / 60;
+      const offset = Math.round(place.lon / 15);
+      return (utc + offset + 24) % 24;
+    }
+    return new Date().getHours();
+  }
+
+  function localIsDay() {
+    const hour = localHour();
+    return hour >= 6 && hour < 19;
+  }
+
+  // "Local time" must be the saved region's wall clock: a city on the other
+  // side of the planet cannot show the phone's hour.
+  function regionClockText() {
+    const place = realSettings().location;
+    const now = new Date();
+    if (place && place.timezone && place.timezone !== 'auto') {
+      try {
+        return new Intl.DateTimeFormat('en-GB', {
+          timeZone: place.timezone,
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        }).format(now);
+      } catch (error) {
+        /* fall through to the longitude estimate */
+      }
+    }
+    if (place && typeof place.lon === 'number' && Number.isFinite(place.lon)) {
+      const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+      const offsetMinutes = Math.round(place.lon / 15) * 60;
+      const local = ((utcMinutes + offsetMinutes) % 1440 + 1440) % 1440;
+      return `${pad2(Math.floor(local / 60))}:${pad2(local % 60)}`;
+    }
+    return `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  }
+
   function displayLocation(location) {
     if (!location) return location;
     const placed = applyPlace(location);
     if (placed.id !== 'earth') return placed;
-    if (!realReady() || !state.real) return placed;
+    if (!realReady() || !state.real) {
+      // Without live weather the Earth scene still has to know the local hour.
+      const category = placed.weatherCategory || 'cloudy';
+      return Object.assign({}, placed, {
+        isDay: localIsDay(),
+        theme: weatherTheme(category, localIsDay())
+      });
+    }
     return mergeReal(placed, state.real);
   }
 
@@ -1333,19 +1419,29 @@
     return window.XenoI18n.t(key, vars);
   }
 
+  function mountPortraitPicker(location) {
+    if (!window.XenoPortrait || !location) return;
+    const holder = dom.scienceBody.querySelector('.portrait-picker');
+    if (!holder) return;
+    holder.setAttribute('data-location', location.id);
+    window.XenoPortrait.renderPicker(holder, location.id);
+  }
+
   function renderScience(location) {
+    syncScienceNav(location);
     const science = SCIENCE[location.id] || location.science;
     dom.scienceTitle.textContent = `${location.planet} · ${
       window.XenoI18n ? window.XenoI18n.t('science.title') : '行星档案'
     }`;
     dom.scienceTagline.textContent = science
-      ? science.tagline || ''
+      ? sceneText(science.tagline || '')
       : window.XenoI18n
         ? window.XenoI18n.t('science.customTagline')
         : '自定义观测站的资料由你填写。';
 
     if (!science) {
       dom.scienceBody.innerHTML = `
+        <section class="portrait-picker" data-location="${location.id}"></section>
         <div class="science-rows">
           <div class="science-row"><span>${t('science.type')}</span><strong>${t('science.customStation')}</strong><small>${t('science.notRealBody')}</small></div>
           <div class="science-row"><span>${t('science.coords')}</span><strong>${location.coords}</strong><small></small></div>
@@ -1355,6 +1451,7 @@
           <div class="science-row"><span>${t('science.gravity')}</span><strong>${location.gravity}</strong><small></small></div>
         </div>
         <p class="science-source">${t('science.customSource')}</p>`;
+      mountPortraitPicker(location);
       return;
     }
 
@@ -1388,6 +1485,7 @@
       .join('');
 
     dom.scienceBody.innerHTML = `
+      <section class="portrait-picker" data-location="${location.id}"></section>
       <div class="science-head">
         <span class="science-type">${sceneText(science.type || '')}</span>
         <h3>${sceneText(science.name || location.planet)}<small>${science.nameEn || location.planetEn}</small></h3>
@@ -1399,6 +1497,7 @@
       </section>
       <ul class="science-notes">${notes}</ul>
       <p class="science-source">${t('science.source', { source: sceneText(science.source || 'NASA') })}</p>`;
+    mountPortraitPicker(location);
   }
 
   function syncSelection() {
@@ -1439,9 +1538,7 @@
     dom.conditionIcon.innerHTML = icon(location.condition.icon);
     dom.conditionLabel.textContent = location.condition.label;
     dom.conditionDetail.textContent = location.condition.detail;
-    dom.localTime.textContent = `${translateKey('hero.local', '')} ${
-      location.localTime
-    }`.trim();
+    dom.localTime.textContent = `${translateKey('hero.local', '')} ${regionClockText()}`.trim();
     dom.pressure.textContent = location.pressure;
     dom.wind.textContent = location.wind;
     dom.visibility.textContent = location.visibility;
@@ -1489,9 +1586,13 @@
         ? hover
         : `${hover} ${unit.label}`;
     }
+    const english =
+      window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en';
     dom.unitToggle.setAttribute(
       'aria-label',
-      `切换温度单位，当前为${unit.name}`
+      english
+        ? `Switch temperature unit; currently ${unitText(unit)}`
+        : `切换温度单位，当前为${unit.name}`
     );
     dom.sheetUnit.textContent = `${unitText(unit)}`;
     dom.root.dataset.unit = state.unit;
@@ -1870,8 +1971,22 @@
     dom.body.dataset.orb = location.orb;
     dom.body.dataset.weather = location.weatherCategory || '';
 
+    const sceneIsDay =
+        location.id === 'earth'
+          ? location.isDay !== false
+          : localIsDay();
+    dom.body.classList.toggle(
+      'is-night',
+      !sceneIsDay && location.id !== 'earth'
+    );
+
     applyTheme(location);
     applyTerrain(location);
+    if (window.XenoPortrait) window.XenoPortrait.syncStage(location);
+    if (state.sceneGl) {
+      state.sceneGl.setTheme(location);
+      state.sceneGl.setCovered(document.body.classList.contains('amb-covers'));
+    }
     updateContent(location);
     updateUnitUI();
     syncSelection();
@@ -1965,11 +2080,25 @@
     window.setTimeout(() => clone.remove(), 420);
   }
 
+  let stationSwitchFrame = 0;
+
+  function freezeSceneTransitions() {
+    const root = document.documentElement;
+    root.classList.add('is-station-switch');
+    window.cancelAnimationFrame(stationSwitchFrame);
+    stationSwitchFrame = window.requestAnimationFrame(() => {
+      stationSwitchFrame = window.requestAnimationFrame(() => {
+        root.classList.remove('is-station-switch');
+      });
+    });
+  }
+
   function selectLocation(id, options) {
     const opts = options || {};
     const nextIndex = LOCATIONS.findIndex((location) => location.id === id);
     if (nextIndex < 0 || nextIndex === state.index) return;
 
+    freezeSceneTransitions();
     state.index = nextIndex;
     dom.body.classList.remove('is-entering');
 
@@ -1987,6 +2116,7 @@
       if (settings.realWeather && settings.location) {
         loadRealWeather(false).then((ok) => {
           if (currentLocation().id === 'earth') {
+            freezeSceneTransitions();
             updateAll({ skipHash: true, fromTemp });
             if (ok === false) {
               const reason =
@@ -2020,7 +2150,13 @@
       /* Storage can be unavailable on file:// or private windows. */
     }
 
-    showToast(`已切换为${UNITS[state.unit].name} · 温度已换算`);
+    const english =
+      window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en';
+    showToast(
+      english
+        ? `Switched to ${unitText(UNITS[state.unit])} · temperature converted`
+        : `已切换为${UNITS[state.unit].name} · 温度已换算`
+    );
   }
 
   function applyOrder(ids, options) {
@@ -2055,6 +2191,7 @@
   window.xenoToast = showToast;
   window.xenoStaggerIn = staggerIn;
   window.xenoCloseDialog = closeDialog;
+  window.xenoOpenDialog = openDialog;
 
   function showToast(message) {
     dom.toast.textContent = message;
@@ -2080,6 +2217,8 @@
     }
     dialog.showModal();
     dom.body.classList.add('is-locked');
+    if (state.sky) state.sky.setModalPaused(true);
+    if (state.sceneGl) state.sceneGl.setPaused(true);
     if (dialog === dom.destinations) {
       staggerIn(dom.destGrid, '.dest-card', { step: 18, limit: 15 });
     } else if (dialog === dom.sheet) {
@@ -2144,6 +2283,18 @@
     if (!dialog || !dialog.open) return;
     animateDialogOut(dialog);
   }
+
+  // Resume the particle field once the last dialog has actually closed.
+  document.addEventListener(
+    'close',
+    () => {
+      if (!state.sky) return;
+      const stillOpen = document.querySelector('dialog[open]');
+      state.sky.setModalPaused(Boolean(stillOpen));
+      if (state.sceneGl) state.sceneGl.setPaused(Boolean(stillOpen));
+    },
+    true
+  );
 
     document.addEventListener(
       'pointerdown',
@@ -2280,7 +2431,29 @@
     });
   }
 
+  function syncScienceNav(location) {
+    const index = LOCATIONS.findIndex((item) => item.id === location.id);
+    const prev = LOCATIONS[(index - 1 + LOCATIONS.length) % LOCATIONS.length];
+    const next = LOCATIONS[(index + 1) % LOCATIONS.length];
+    if (dom.sciencePrev) dom.sciencePrev.title = prev ? prev.planet : '';
+    if (dom.scienceNext) dom.scienceNext.title = next ? next.planet : '';
+  }
+
+  function stepScience(direction) {
+    if (!dom.scienceDialog.open) return;
+    const next =
+      LOCATIONS[(state.index + direction + LOCATIONS.length) % LOCATIONS.length];
+    if (!next) return;
+    // Only move the dossier while it is open. Repainting the whole home scene
+    // behind the modal is what made Android drop the panel for one frame; the
+    // home page is brought up to date when the dossier closes.
+    state.index = LOCATIONS.findIndex((location) => location.id === next.id);
+    state.pendingScience = true;
+    renderScience(displayLocation(currentLocation()));
+  }
+
   function openScienceFor(location) {
+    state.pendingScience = false;
     renderScience(location);
     openDialog(dom.scienceDialog);
   }
@@ -2405,6 +2578,35 @@
     dom.closeScience.addEventListener('click', () => {
       closeDialog(dom.scienceDialog);
     });
+
+    // The dossier only previews stations while it is open; commit the scene
+    // once it is gone, so the backdrop never has to repaint underneath it.
+    dom.scienceDialog.addEventListener('close', () => {
+      if (!state.pendingScience) return;
+      state.pendingScience = false;
+      updateAll({ skipHash: true });
+      const id = currentLocation().id;
+      if (window.location.hash !== `#${id}`) {
+        window.location.hash = id;
+      }
+      if (id === 'earth') {
+        const settings = realSettings();
+        if (settings.realWeather && settings.location) {
+          loadRealWeather(false).then(() => {
+            if (currentLocation().id === 'earth') {
+              updateAll({ skipHash: true });
+            }
+          });
+        }
+      }
+    });
+
+    if (dom.sciencePrev) {
+      dom.sciencePrev.addEventListener('click', () => stepScience(-1));
+    }
+    if (dom.scienceNext) {
+      dom.scienceNext.addEventListener('click', () => stepScience(1));
+    }
 
     dom.openScience.addEventListener('click', () => {
       openScienceFor(displayLocation(currentLocation()));
@@ -2704,6 +2906,49 @@
     grab.addEventListener('pointercancel', end);
   }
 
+  // A window left open from noon to night kept the daytime payload, so the
+  // Earth scene stayed bright. Refresh periodically and whenever the app comes
+  // back to the foreground.
+  const REAL_WEATHER_TICK = 10 * 60 * 1000;
+  const DAY_NIGHT_TICK = 5 * 60 * 1000;
+  function startClockTick() {
+    window.setInterval(() => {
+      if (!dom.localTime) return;
+      dom.localTime.textContent = `${translateKey('hero.local', '')} ${regionClockText()}`.trim();
+    }, 30 * 1000);
+  }
+
+  function startRealWeatherClock() {
+    window.setInterval(() => {
+      const settings = realSettings();
+      if (!settings.realWeather || !settings.location) return;
+      if (document.hidden) return;
+      loadRealWeather(false).then((ok) => {
+        if (ok) updateAll({ skipHash: true });
+      });
+    }, REAL_WEATHER_TICK);
+
+    let lastDay = localIsDay();
+    window.setInterval(() => {
+      const now = localIsDay();
+      if (now === lastDay) return;
+      lastDay = now;
+      updateAll({ skipHash: true });
+    }, DAY_NIGHT_TICK);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      const settings = realSettings();
+      if (!settings.realWeather || !settings.location) return;
+      const stale =
+        !state.real || Date.now() - state.real.updatedAt >= 10 * 60 * 1000;
+      if (!stale) return;
+      loadRealWeather(false).then((ok) => {
+        if (ok) updateAll({ skipHash: true });
+      });
+    });
+  }
+
   function bindAndroidBridge() {
     if (!window.xenoAndroid) return;
     const sync = () => {
@@ -2753,10 +2998,50 @@
       window.addEventListener('scroll', onScroll, { passive: true });
     }
 
+    // The sky / sun / clouds move to one WebGL pass when WebGL is available.
+    // Terrain, the orb, the plume and the vignette stay CSS: they are cheap and
+    // reproducing them exactly in GLSL would risk the look for no real win.
+    let sceneGpuEnabled = true;
+    try {
+      sceneGpuEnabled = window.localStorage.getItem('xeno.scene.gpu') !== '0';
+    } catch (error) {
+      sceneGpuEnabled = true;
+    }
+    if (sceneGpuEnabled && window.XenoSceneGL && dom.sceneGl) {
+      try {
+        state.sceneGl = window.XenoSceneGL.create(dom.sceneGl);
+      } catch (error) {
+        state.sceneGl = null;
+      }
+      if (state.sceneGl) {
+        dom.body.classList.add('scene-gpu');
+        // Opt-in diagnostics: `localStorage['xeno.debug'] = '1'` exposes the
+        // renderer so the sun glide and frame state can be measured.
+        try {
+          if (window.localStorage.getItem('xeno.debug') === '1') {
+            window.__xenoSceneGL = state.sceneGl;
+          }
+        } catch (error) {
+          /* storage can be unavailable */
+        }
+        document.addEventListener('xeno:cover-changed', (event) => {
+          if (!state.sceneGl) return;
+          state.sceneGl.setCovered(Boolean(event.detail && event.detail.covered));
+        });
+      }
+    }
+
     updateAll({ initial: true });
     bindEvents();
     syncLock();
 
+    if (window.XenoPortrait) {
+      window.XenoPortrait.init();
+      // Selecting a picture updates the home scene without a full re-render.
+      window.XenoPortrait.subscribe(() =>
+        window.XenoPortrait.syncStage(currentLocation())
+      );
+    }
     if (window.XenoStationEditor) window.XenoStationEditor.init();
     if (window.XenoSettings) window.XenoSettings.init();
 
@@ -2770,6 +3055,9 @@
         if (ok) updateAll({ skipHash: true });
       });
     }
+
+    startRealWeatherClock();
+    startClockTick();
 
     window.setTimeout(() => {
       dom.body.classList.remove('is-entering');
@@ -2791,6 +3079,10 @@
     selectLocation,
     refresh: () => updateAll({ skipHash: true }),
     showToast,
+    // Video portraits pause the particle loop; images keep it.
+    setVideoAtmosphere: (on) => {
+      if (state.sky) state.sky.setCoverPaused(Boolean(on));
+    },
     debug: () => ({
       status: state.realStatus,
       fetching: state.realFetching,
