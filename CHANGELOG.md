@@ -1,5 +1,11 @@
 # XenoWeather changelog
 
+## 1.10.30
+
+* Android: dialogs stay inside the visible viewport when the keyboard opens, so the
+  API key field is no longer hidden behind it.
+* Forecast sheet: dropped the redundant Open-Meteo credit line.
+
 ## 1.10.29
 
 * Cache: a button opens the cache folder (desktop) or copies its path (Android).

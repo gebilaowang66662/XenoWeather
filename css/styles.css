@@ -3092,3 +3092,35 @@ body {
   font-size: 0.76rem;
   opacity: 0.7;
 }
+/* Keyboard on phones: keep the last rows of a dialog reachable. */
+@media (max-width: 700px), (pointer: coarse) {
+  .modal__panel {
+    max-height: calc(var(--vvh, 100svh) - 16px);
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+
+  .settings-body {
+    padding-bottom: 10px;
+  }
+
+  .settings-block:last-child {
+    margin-bottom: 6px;
+  }
+}
+/* Keyboard open: keep the dialog inside the visible part of the screen. */
+html.kb-open .modal[open] {
+  align-items: start;
+  height: var(--vvh, 100svh);
+  padding-top: calc(var(--safe-top, 0px) + 8px);
+  padding-bottom: 8px;
+}
+
+html.kb-open .modal__panel {
+  max-height: calc(var(--vvh, 100svh) - 24px);
+}
+
+html.kb-open .modal__panel--settings {
+  height: auto;
+  max-height: calc(var(--vvh, 100svh) - 24px);
+}

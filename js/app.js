@@ -231,7 +231,6 @@
     forecastListFull: $('#forecast-list-full'),
     sheetFact: $('#sheet-fact'),
     sheetNote: $('#sheet-note'),
-    sheetCredit: $('#sheet-credit'),
     toast: $('#toast'),
     terrainImage: $('#terrain-image'),
     metaTheme: $('meta[name="theme-color"]'),
@@ -1562,7 +1561,6 @@
     dom.panelFoot.textContent = isReal
       ? window.XenoI18n.t('panel.footReal', { provider: providerInfo().name })
       : window.XenoI18n.t('panel.foot');
-    dom.sheetCredit.hidden = !isReal;
     dom.sheetNote.textContent = isReal
       ? window.XenoI18n.t('sheet.realNote', { provider: providerInfo().name })
       : window.XenoI18n.t('sheet.note');
@@ -1943,7 +1941,6 @@
     dom.alertTitle.textContent = location.alert.title;
     dom.alertDetail.textContent = location.alert.detail;
     dom.sheetFact.textContent = location.fact;
-    dom.sheetCredit.hidden = !location.real;
   }
 
   function writeHash(id) {
