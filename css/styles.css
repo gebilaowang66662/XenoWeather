@@ -4,6 +4,7 @@
 
 :root {
   --text: #fff8ef;
+  --safe-top: 26px;
   --muted: rgba(255, 248, 239, 0.65);
   --faint: rgba(255, 248, 239, 0.42);
   --stroke: rgba(255, 255, 255, 0.14);
@@ -1999,7 +2000,7 @@ body[data-id="mars"] .lava {
   padding: 12px 13px;
   border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
   border-radius: 15px;
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  
   gap: 10px;
 }
 
@@ -2074,7 +2075,7 @@ body[data-id="mars"] .lava {
 }
 
 .chart-legend__low {
-  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  
 }
 
 .temp-chart {
@@ -3095,7 +3096,7 @@ body {
 /* Keyboard on phones: keep the last rows of a dialog reachable. */
 @media (max-width: 700px), (pointer: coarse) {
   .modal__panel {
-    max-height: calc(var(--vvh, 100svh) - 16px);
+    max-height: calc(var(--vvh, 100svh) - var(--safe-top, 0px) - 24px);
     padding-bottom: max(18px, env(safe-area-inset-bottom));
     overscroll-behavior: contain;
   }
@@ -3123,4 +3124,285 @@ html.kb-open .modal__panel {
 html.kb-open .modal__panel--settings {
   height: auto;
   max-height: calc(var(--vvh, 100svh) - 24px);
+}
+/* Clear button next to the AI "fill" action. */
+.editor-ai__clear {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: rgba(255, 248, 239, 0.72);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.editor-ai__clear:hover,
+.editor-ai__clear:focus-visible {
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+/* Body-type specific fields, revealed only for the selected type. */
+.editor-grid--type:empty {
+  display: none;
+}
+
+.editor-grid--type .field small {
+  display: block;
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: 0.68rem;
+}
+/* ---------------------------------------------------------------
+   Fullscreen / very large displays.
+   The desktop grid is capped at 1320px, which leaves a small island
+   in the middle of a 2560px or 4K window. These tiers let both
+   columns grow and keep the type proportional.
+   --------------------------------------------------------------- */
+
+@media (min-width: 1600px) {
+  .topbar,
+  .layout {
+    max-width: 1520px;
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1.25fr) minmax(380px, 470px);
+    gap: clamp(48px, 5vw, 110px);
+  }
+
+  .hero {
+    max-width: 900px;
+  }
+
+  .temp {
+    font-size: clamp(10rem, 14vw, 22rem);
+  }
+
+  .temp[data-wide='true'] {
+    font-size: clamp(9rem, 12.5vw, 20rem);
+  }
+
+  .place {
+    font-size: clamp(30px, 1.8vw, 40px);
+  }
+}
+
+@media (min-width: 2100px) {
+  .topbar,
+  .layout {
+    max-width: 1800px;
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1.3fr) minmax(420px, 520px);
+  }
+
+  .hero {
+    max-width: 1040px;
+  }
+
+  .temp {
+    font-size: clamp(12rem, 12vw, 30rem);
+  }
+
+  .temp[data-wide='true'] {
+    font-size: clamp(10rem, 10.5vw, 27rem);
+  }
+}
+
+@media (min-width: 2800px) {
+  .topbar,
+  .layout {
+    max-width: 2100px;
+  }
+
+  .place {
+    font-size: 52px;
+  }
+
+  .condition-line {
+    font-size: 26px;
+  }
+}
+/* The editor form is long: when the keyboard is open the last row has to be
+   reachable, so the panel shrinks to the visible viewport and scrolls. */
+@media (max-width: 700px), (pointer: coarse) {
+  .modal__panel--editor {
+    height: auto;
+    max-height: calc(var(--vvh, 100svh) - 18px);
+  }
+
+  .editor-form input,
+  .editor-form select,
+  .editor-form textarea {
+    scroll-margin-bottom: 104px;
+  }
+
+  .editor-actions {
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+}
+
+html.kb-open .modal__panel--editor {
+  height: auto;
+  max-height: calc(var(--vvh, 100svh) - 18px);
+}
+/* scrollIntoView must move the panel, never the dialog: an overflow:hidden
+   dialog is still scrollable from script, which pushed the last fields below
+   the keyboard on Android. */
+html.kb-open .modal[open] {
+  overflow: clip;
+  top: var(--vv-top, 0px);
+  bottom: auto;
+  margin: 0 auto;
+}
+/* ---------------------------------------------------------------
+   Sticky rows inside scrolling dialog panels.
+   The destination header + search sit in one opaque sticky block so
+   nothing shows through while the list scrolls; the body editor
+   pins its title on top and the cancel/save row at the bottom.
+   --------------------------------------------------------------- */
+
+#destinations-dialog .dest-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: -23px -23px 12px;
+  padding: 20px 23px 14px;
+  background: rgb(21, 15, 11);
+  box-shadow: 0 26px 26px -18px rgb(21, 15, 11);
+}
+
+#destinations-dialog .dest-sticky .modal__head {
+  margin-bottom: 12px;
+}
+
+#destinations-dialog .dest-sticky .search-row {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+#station-editor-dialog .modal__panel > .modal__head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: -23px -23px 10px;
+  padding: 20px 23px 12px;
+  background: rgb(21, 15, 11);
+  box-shadow: 0 26px 26px -18px rgb(21, 15, 11);
+}
+
+#station-editor-dialog .editor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 6px -23px -23px;
+  padding: 12px 23px calc(12px + env(safe-area-inset-bottom));
+  background: rgb(21, 15, 11);
+  box-shadow: 0 -26px 26px -18px rgb(21, 15, 11);
+}
+/* Cover the panel padding strip above a sticky block so scrolled cards never
+   peek out over it. */
+#destinations-dialog .dest-sticky::before,
+#station-editor-dialog .modal__head::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 30px;
+  background: rgb(21, 15, 11);
+}
+/* Cover the strip below the pinned save row: the panel's bottom padding is
+   still part of the scrollport, so form fields drifted through beneath it. */
+#station-editor-dialog .editor-actions::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 34px;
+  background: rgb(21, 15, 11);
+}
+/* Status bar clearance on phones: --safe-top is injected by the Android shell,
+   but if it is missing the dialog used to start 12px from the top and slide
+   under the notification bar. Keep a floor that matches a typical status bar. */
+@media (max-width: 700px), (pointer: coarse) {
+  .modal[open] {
+    padding-top: calc(var(--safe-top, 26px) + 12px);
+  }
+}
+/* ---------------------------------------------------------------
+   Sticky bars, dossier style: the panel loses its top padding, the
+   sticky block carries its own padding and fades into the content
+   instead of painting a hard band over the first row.
+   --------------------------------------------------------------- */
+
+#destinations-dialog .modal__panel,
+#station-editor-dialog .modal__panel {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+#destinations-dialog .dest-sticky,
+#station-editor-dialog .modal__panel > .modal__head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin: 0 -23px 12px;
+  padding: 22px 23px 14px;
+  background: linear-gradient(
+    180deg,
+    rgb(20, 15, 11) 0%,
+    rgb(20, 15, 11) calc(100% - 16px),
+    rgba(20, 15, 11, 0) 100%
+  );
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+#destinations-dialog .dest-sticky::before,
+#station-editor-dialog .modal__head::before,
+#station-editor-dialog .editor-actions::after {
+  content: none;
+}
+
+#destinations-dialog .dest-sticky .search-row {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+#station-editor-dialog .editor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  margin: 0 -23px -23px;
+  padding: 16px 23px calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(
+    0deg,
+    rgb(20, 15, 11) 0%,
+    rgb(20, 15, 11) calc(100% - 16px),
+    rgba(20, 15, 11, 0) 100%
+  );
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+@media (min-width: 701px) {
+  #destinations-dialog .dest-sticky,
+  #station-editor-dialog .modal__panel > .modal__head {
+    margin: 0 -32px 12px;
+    padding: 22px 32px 14px;
+  }
+
+  #station-editor-dialog .editor-actions {
+    margin: 0 -32px -32px;
+    padding: 16px 32px 18px;
+  }
 }

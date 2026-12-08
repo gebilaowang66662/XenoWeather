@@ -112,6 +112,25 @@
   };
 
   function customToLocation(item) {
+    const typeDef =
+      window.XenoBodyTypes && window.XenoBodyTypes.byId
+        ? window.XenoBodyTypes.byId(item.type || 'planet')
+        : null;
+    const preset = (typeDef && typeDef.preset) || {};
+    const atmosphereList = (() => {
+      if (Array.isArray(item.atmosphere)) return item.atmosphere;
+      if (typeof item.atmosphere !== 'string' || !item.atmosphere.trim()) return [];
+      return item.atmosphere
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map((part) => {
+          const match = part.match(/^(.+?)\\s+([\\d.]+)\\s*%?$/);
+          return match
+            ? { label: match[1], value: Number(match[2]) }
+            : { label: part, value: 0 };
+        });
+    })();
     const theme = window.XenoTheme.buildTheme({
       top: item.colors?.top || DEFAULT_THEME.top,
       mid: item.colors?.mid || DEFAULT_THEME.mid,
@@ -119,8 +138,10 @@
       horizon: item.colors?.horizon || DEFAULT_THEME.horizon,
       accent: item.colors?.accent || DEFAULT_THEME.accent,
       accent2: item.colors?.accent2 || DEFAULT_THEME.accent2,
-      sunSize: '14vmax',
-      sunOpacity: 0.5
+      sunSize: preset.sunSize || '14vmax',
+      sunX: preset.sunX || '82%',
+      sunY: preset.sunY || '14%',
+      sunOpacity: preset.sunOpacity === undefined ? 0.5 : preset.sunOpacity
     });
 
     const condition = {
@@ -158,7 +179,7 @@
       visibility: item.visibility || '20 km',
       gravity: item.gravity || '1.0 g',
       daylight: item.daylight || '24 小时',
-      atmosphere: Array.isArray(item.atmosphere) ? item.atmosphere : [],
+      atmosphere: atmosphereList,
       fact: item.fact || '这是一座由观测者自己定义的虚构观测站。',
       summary: item.summary || '自定义观测站正在记录本地天气。',
       alert: {
@@ -168,7 +189,18 @@
       effect: item.effect || 'clouds',
       terrain: item.terrain || 'mountains',
       orb: item.orb || 'none',
-      stars: item.stars === undefined ? 0.3 : Number(item.stars),
+      stars:
+        item.stars === undefined
+          ? preset.stars === undefined
+            ? 0.3
+            : Number(preset.stars)
+          : Number(item.stars),
+      atmosphereText:
+        typeof item.atmosphere === 'string' ? item.atmosphere : '',
+      bodyType: (typeDef && typeDef.id) || 'planet',
+      bodyLabel: typeDef ? typeDef.zh : '行星',
+      bodyLabelEn: typeDef ? typeDef.en : 'Planet',
+      bodyData: item.data && typeof item.data === 'object' ? item.data : {},
       theme,
       science: item.science || null
     };

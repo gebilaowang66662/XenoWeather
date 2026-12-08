@@ -262,29 +262,31 @@
 
   <dialog class="modal" id="destinations-dialog" aria-labelledby="destinations-title">
     <div class="modal__panel">
-      <header class="modal__head">
-        <div>
-          <p class="kicker">SELECT OBSERVATORY</p>
-          <h2 id="destinations-title" data-i18n="obs.title">选择观测站</h2>
-          <p class="modal__intro" id="destinations-intro" data-i18n="obs.intro">十五个太阳系天体，十五种完全虚构的天气。</p>
-        </div>
-        <button class="close-btn" id="close-destinations" type="button" aria-label="关闭观测站列表" data-i18n-aria="obs.closeAria">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
-        </button>
-      </header>
-
-      <div class="search-row">
-        <label class="search-field">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4"></circle><path d="m16 16 4.2 4.2"></path></svg>
-          <input id="station-search" type="search" placeholder="搜索天体、观测站或英文名" data-i18n-placeholder="obs.search" autocomplete="off" spellcheck="false" aria-label="搜索观测站" data-i18n-aria="obs.searchAria">
-          <button class="search-clear" id="search-clear" type="button" aria-label="清空搜索" data-i18n-aria="obs.clearAria" hidden>
+      <div class="dest-sticky">
+        <header class="modal__head">
+          <div>
+            <p class="kicker">SELECT OBSERVATORY</p>
+            <h2 id="destinations-title" data-i18n="obs.title">选择观测站</h2>
+            <p class="modal__intro" id="destinations-intro" data-i18n="obs.intro">十五个太阳系天体，十五种完全虚构的天气。</p>
+          </div>
+          <button class="close-btn" id="close-destinations" type="button" aria-label="关闭观测站列表" data-i18n-aria="obs.closeAria">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
           </button>
-        </label>
-        <button class="chip-btn" id="open-sort" type="button" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M8 5 5 8M8 5l3 3M16 19V5M16 19l-3-3M16 19l3-3"></path></svg>
-          <span data-i18n="obs.sort">排序</span>
-        </button>
+        </header>
+
+        <div class="search-row">
+          <label class="search-field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4"></circle><path d="m16 16 4.2 4.2"></path></svg>
+            <input id="station-search" type="search" placeholder="搜索天体、观测站或英文名" data-i18n-placeholder="obs.search" autocomplete="off" spellcheck="false" aria-label="搜索观测站" data-i18n-aria="obs.searchAria">
+            <button class="search-clear" id="search-clear" type="button" aria-label="清空搜索" data-i18n-aria="obs.clearAria" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+            </button>
+          </label>
+          <button class="chip-btn" id="open-sort" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M8 5 5 8M8 5l3 3M16 19V5M16 19l-3-3M16 19l3-3"></path></svg>
+            <span data-i18n="obs.sort">排序</span>
+          </button>
+        </div>
       </div>
 
       <div class="sort-bar" id="sort-bar" hidden>
@@ -299,7 +301,7 @@
         <div class="custom-head">
           <div>
             <p class="kicker">CUSTOM STATIONS</p>
-            <h3 data-i18n="obs.customTitle">自定义观测站</h3>
+            <h3 data-i18n="obs.customTitle">自定义天体</h3>
           </div>
           <div class="custom-actions">
             <button class="mini-btn" id="custom-manage" type="button" data-i18n="custom.manage">管理</button>
@@ -344,9 +346,9 @@
     <div class="modal__panel modal__panel--editor">
       <header class="modal__head">
         <div>
-          <p class="kicker">CUSTOM OBSERVATORY</p>
-          <h2 id="editor-title" data-i18n="editor.title">新建观测站</h2>
-          <p class="modal__intro" data-i18n="editor.intro">自定义观测站保存在本机，不需要联网。</p>
+          <p class="kicker">CUSTOM BODY</p>
+          <h2 id="editor-title" data-i18n="editor.title">新建天体</h2>
+          <p class="modal__intro" data-i18n="editor.intro">自定义天体保存在本机，不需要联网。</p>
         </div>
         <button class="close-btn" id="close-editor" type="button" aria-label="关闭编辑器" data-i18n-aria="editor.closeAria">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
@@ -361,10 +363,15 @@
           <textarea id="editor-ai-input" rows="3" spellcheck="false" placeholder="AI 返回的 JSON 会粘贴到这里，然后点「填入」"></textarea>
           <div class="editor-ai__row">
             <button class="editor-ai__apply" type="button" id="editor-ai-apply">填入</button>
+            <button class="editor-ai__clear" type="button" id="editor-ai-clear">清空</button>
             <span class="editor-ai__hint" id="editor-ai-hint"></span>
           </div>
         </div>
         <div class="editor-grid">
+          <label class="field">
+            <span><span data-i18n="editor.type">天体类型</span><em>*</em></span>
+            <select name="type" id="editor-type"></select>
+          </label>
           <label class="field">
             <span><span data-i18n="editor.planet">天体名称</span><em>*</em></span>
             <input name="planet" type="text" maxlength="18" required placeholder="例如：塔图因">
@@ -511,6 +518,8 @@
             <input name="atmosphere" type="text" maxlength="60" placeholder="例如：氮气 92, 甲烷 5">
           </label>
         </div>
+
+        <div class="editor-grid editor-grid--type" id="editor-type-fields"></div>
 
         <p class="editor-error" id="editor-error" hidden></p>
 
@@ -790,6 +799,7 @@
   <script src="js/weather.js"></script>
   <script src="js/sky.js"></script>
   <script src="js/scenewgl.js"></script>
+  <script src="js/body-types.js"></script>
   <script src="js/station-editor.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/app.js"></script>

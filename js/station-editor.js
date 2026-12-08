@@ -25,7 +25,9 @@
     'colorAccent',
     'effect',
     'terrain',
-    'orb'
+    'orb',
+    'type',
+    'atmosphere'
   ];
 
   const state = {
@@ -80,6 +82,88 @@
     const input = field(name);
     if (input) input.value = value === undefined || value === null ? '' : value;
   }
+  function english() {
+    return Boolean(window.XenoSceneI18n && window.XenoSceneI18n.isEnglish());
+  }
+
+  function typeList() {
+    return (window.XenoBodyTypes && window.XenoBodyTypes.all) || [];
+  }
+
+  function currentType() {
+    const select = field('type');
+    return select && select.value ? select.value : 'planet';
+  }
+
+  function typeDef(id) {
+    const list = typeList();
+    return list.find((item) => item.id === id) || list[0] || null;
+  }
+
+  function fillTypeSelect() {
+    const select = field('type');
+    if (!select || select.options.length) return;
+    typeList().forEach((item) => {
+      const option = document.createElement('option');
+      option.value = item.id;
+      option.textContent = english() ? item.en : item.zh;
+      select.appendChild(option);
+    });
+  }
+
+  function typeFieldsBox() {
+    return document.getElementById('editor-type-fields');
+  }
+
+  function renderTypeFields(typeId, values) {
+    const box = typeFieldsBox();
+    if (!box) return;
+    const def = typeDef(typeId);
+    if (!def) {
+      box.innerHTML = '';
+      return;
+    }
+    const data = values || {};
+    box.innerHTML = def.fields
+      .map((item) => {
+        const label = english() ? item.en : item.zh;
+        const hint = item.hint ? `<small>${item.hint}</small>` : '';
+        const value = data[item.key] === undefined ? '' : String(data[item.key]);
+        return (
+          '<label class="field">' +
+          `<span><span>${label}</span>${hint}</span>` +
+          `<input name="tf-${item.key}" type="text" maxlength="40" data-type-field="${item.key}" ` +
+          `placeholder="${item.ph || ''}" value="${value.replace(/"/g, '&quot;')}">` +
+          '</label>'
+        );
+      })
+      .join('');
+  }
+
+  function readTypeData() {
+    const box = typeFieldsBox();
+    const data = {};
+    if (!box) return data;
+    box.querySelectorAll('[data-type-field]').forEach((input) => {
+      const key = input.getAttribute('data-type-field');
+      const value = input.value.trim();
+      if (value) data[key] = value;
+    });
+    return data;
+  }
+
+  function applyTypePreset(typeId) {
+    const def = typeDef(typeId);
+    if (!def || !def.preset) return;
+    const preset = def.preset;
+    if (preset.top) setField('colorTop', preset.top);
+    if (preset.mid) setField('colorMid', preset.mid);
+    if (preset.horizon) setField('colorHorizon', preset.horizon);
+    if (preset.accent) setField('colorAccent', preset.accent);
+    if (def.defaultEffect) setField('effect', def.defaultEffect);
+    if (def.defaultTerrain) setField('terrain', def.defaultTerrain);
+    if (def.defaultOrb) setField('orb', def.defaultOrb);
+  }
 
   function readForm() {
     const colors = {
@@ -97,6 +181,7 @@
     const lowRaw = field('low').value;
 
     return {
+      type: currentType(),
       planet: field('planet').value.trim(),
       site: field('site').value.trim(),
       planetEn: field('planetEn').value.trim() || 'CUSTOM',
@@ -116,6 +201,8 @@
       effect: field('effect').value,
       terrain: field('terrain').value,
       orb: field('orb').value,
+      atmosphere: field('atmosphere').value.trim(),
+      data: readTypeData(),
       localTime: localClock()
     };
   }
@@ -124,42 +211,72 @@
   // AI assist: copy a fill-in spec, paste the JSON the model returns
   // ---------------------------------------------------------------
 
-  const AI_FIELDS = {
-    planet: '天体名称（中文，2-10 字）',
-    site: '观测站名称（中文）',
-    planetEn: '天体英文名（全大写，可空）',
-    coords: '坐标，形如 12.0°N · 40.0°E',
-    temp: '当前温度，数字（摄氏度）',
-    high: '最高温度，数字',
-    low: '最低温度，数字',
-    condition: '天气描述（中文短句，如 硫酸云层 · 微风）',
-    icon: '图标：clear | clouds | rain | storm | snow | fog | dust',
-    pressure: '气压文本，如 1.2 bar',
-    wind: '风速文本，如 12 km/h',
-    visibility: '能见度文本，如 18 km',
-    gravity: '重力文本，如 0.8 g',
-    fact: '一句设定说明（中文，40 字以内）',
-    colorTop: '天空顶部颜色 #RRGGBB',
-    colorMid: '天空中部颜色 #RRGGBB',
-    colorHorizon: '地平线颜色 #RRGGBB',
-    colorAccent: '强调色 #RRGGBB',
-    effect: '天气效果：none | clouds | aurora | dust | rain | snow | storm',
-    terrain: '地形：mountains | dunes | ice | ocean | craters | city | gas',
-    orb: '天体球：none | small | large | ring'
-  };
+  function selectOptions(name) {
+    const element = field(name);
+    if (!element || !element.options) return [];
+    return Array.from(element.options).map((option) => option.value);
+  }
+
+  function aiFields() {
+    return {
+      type: '天体类型：' + typeList().map((item) => item.id).join(' | '),
+      planet: '天体名称（中文，2-10 字）',
+      site: '观测站名称（中文）',
+      planetEn: '天体英文名（全大写，可空）',
+      coords: '坐标，形如 12.0°N · 40.0°E',
+      temp: '当前温度，数字（摄氏度）',
+      high: '最高温度，数字',
+      low: '最低温度，数字',
+      condition: '天气描述（中文短句，如 硫酸云层 · 微风）',
+      icon: '天气图标：' + selectOptions('icon').join(' | '),
+      pressure: '气压文本，如 1.2 bar',
+      wind: '风速文本，如 12 km/h',
+      visibility: '能见度文本，如 18 km',
+      gravity: '重力文本，如 0.8 g',
+      atmosphere: '大气成分，逗号分隔，如 氮 78, 氧 21',
+      fact: '一句设定说明（中文，40 字以内）',
+      colorTop: '天空顶部颜色 #RRGGBB',
+      colorMid: '天空中部颜色 #RRGGBB',
+      colorHorizon: '地平线颜色 #RRGGBB',
+      colorAccent: '强调色 #RRGGBB',
+      effect: '粒子效果：' + selectOptions('effect').join(' | '),
+      terrain: '地表：' + selectOptions('terrain').join(' | '),
+      orb: '天际球体：' + selectOptions('orb').join(' | '),
+      data: '该天体类型的专属字段对象，键见下方说明'
+    };
+  }
 
   function aiPrompt() {
+    const fields = aiFields();
     const lines = [];
-    lines.push('你是 XenoWeather 的观测站数据生成器。');
+    lines.push('你是 XenoWeather 的天体数据生成器。');
     lines.push('请只输出一个 JSON 对象，不要解释、不要 Markdown 代码块。');
     lines.push('字段与要求：');
-    Object.keys(AI_FIELDS).forEach((key) => {
-      lines.push(`- ${key}: ${AI_FIELDS[key]}`);
+    Object.keys(fields).forEach((key) => {
+      lines.push(`- ${key}: ${fields[key]}`);
     });
+    const current = typeDef(currentType());
+    if (current) {
+      lines.push('');
+      lines.push(
+        '当前类型「' + (english() ? current.en : current.zh) + '」的专属字段（放在 data 对象里）：'
+      );
+      current.fields.forEach((item) => {
+        lines.push('- ' + item.key + ': ' + (english() ? item.en : item.zh) + '，例如 ' + (item.ph || ''));
+      });
+    }
+    lines.push('');
     lines.push('示例：');
+    const exampleData = {};
+    if (current) {
+      current.fields.slice(0, 3).forEach((item) => {
+        exampleData[item.key] = item.ph || '';
+      });
+    }
     lines.push(
       JSON.stringify(
         {
+          type: current ? current.id : 'planet',
           planet: '塔图因',
           site: '沙丘观测站',
           planetEn: 'TATOOINE',
@@ -173,6 +290,7 @@
           wind: '18 km/h',
           visibility: '24 km',
           gravity: '0.9 g',
+          atmosphere: '氮 78, 氧 21',
           fact: '双恒星系统里的沙漠行星，正午地表温度足以煎蛋。',
           colorTop: '#2a1608',
           colorMid: '#8a5220',
@@ -180,13 +298,14 @@
           colorAccent: '#ffcf7a',
           effect: 'dust',
           terrain: 'dunes',
-          orb: 'small'
+          orb: 'none',
+          data: exampleData
         },
         null,
         2
       )
     );
-    lines.push('现在请生成一个新的观测站配置。');
+    lines.push('现在请生成一个新的天体配置。');
     return lines.join('\n');
   }
 
@@ -241,7 +360,6 @@
       aiHint('先把 AI 返回的 JSON 粘贴进来。');
       return;
     }
-    // Models love fenced blocks; strip them before parsing.
     text = text.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '');
     const start = text.indexOf('{');
     const end = text.lastIndexOf('}');
@@ -256,15 +374,67 @@
       aiHint('JSON 解析失败，检查一下引号和逗号。');
       return;
     }
+
     let filled = 0;
-    Object.keys(AI_FIELDS).forEach((key) => {
+    let skipped = 0;
+    const fields = aiFields();
+
+    // The type decides which extra inputs exist, so apply it first.
+    if (data.type && typeof data.type === 'string') {
+      const known = typeList().some((item) => item.id === data.type);
+      if (known) {
+        setField('type', data.type);
+        applyTypePreset(data.type);
+        renderTypeFields(data.type, {});
+        filled += 1;
+      } else {
+        skipped += 1;
+      }
+    }
+
+    Object.keys(fields).forEach((key) => {
+      if (key === 'type' || key === 'data') return;
       if (!(key in data)) return;
       const value = data[key];
-      if (value === null || value === undefined) return;
+      if (value === null || value === undefined || value === '') return;
+      const element = field(key);
+      if (element && element.tagName === 'SELECT') {
+        const valid = Array.from(element.options).some(
+          (option) => option.value === String(value)
+        );
+        if (!valid) {
+          skipped += 1;
+          return;
+        }
+      }
+      if (element && element.type === 'color' && !/^#[0-9a-f]{6}$/i.test(String(value))) {
+        skipped += 1;
+        return;
+      }
       setField(key, String(value));
       filled += 1;
     });
-    aiHint(filled ? `已填入 ${filled} 个字段，检查后保存。` : 'JSON 里没有可识别的字段。');
+
+    const extra = data.data && typeof data.data === 'object' ? data.data : null;
+    if (extra) {
+      const fieldBox = typeFieldsBox();
+      if (fieldBox) {
+        fieldBox.querySelectorAll('[data-type-field]').forEach((input) => {
+          const key = input.getAttribute('data-type-field');
+          const value = extra[key];
+          if (value === undefined || value === null || value === '') return;
+          input.value = String(value);
+          filled += 1;
+        });
+      }
+    }
+
+    const note = skipped ? '，跳过 ' + skipped + ' 个无效值' : '';
+    aiHint(
+      filled
+        ? '已填入 ' + filled + ' 个字段' + note + '，检查后保存。'
+        : 'JSON 里没有可识别的字段。'
+    );
   }
 
   function bindAiAssist() {
@@ -274,6 +444,8 @@
     if (copy) copy.addEventListener('click', copyAiPrompt);
     if (paste) paste.addEventListener('click', pasteAiResult);
     if (apply) apply.addEventListener('click', applyAiResult);
+    const clear = document.getElementById('editor-ai-clear');
+    if (clear) clear.addEventListener('click', resetForm);
   }
 
   function showError(message) {
@@ -289,9 +461,10 @@
     state.editingId = record ? record.id : null;
     state.pendingDelete = null;
 
-    dom.title.textContent = record ? '编辑观测站' : '新建观测站';
+    fillTypeSelect();
+    dom.title.textContent = record ? '编辑天体' : '新建天体';
     dom.remove.hidden = !record;
-    dom.remove.textContent = '删除观测站';
+    dom.remove.textContent = '删除天体';
     dom.remove.classList.remove('is-confirming');
     showError('');
 
@@ -312,12 +485,20 @@
     setField('effect', record ? record.effect : 'clouds');
     setField('terrain', record ? record.terrain : 'mountains');
     setField('orb', record ? record.orb : 'none');
+    setField('type', record && record.type ? record.type : 'planet');
+    setField('atmosphere', record && record.atmosphere ? record.atmosphere : '');
+    if (record) renderTypeFields(record.type || 'planet', record.data);
+    else renderTypeFields('planet', {});
 
-    const colors = (record && record.colors) || window.XenoStore.DEFAULT_THEME;
+    const colors =
+      (record && record.colors) ||
+      (typeDef(record && record.type ? record.type : 'planet') || {}).preset ||
+      window.XenoStore.DEFAULT_THEME;
     setField('colorTop', colors.top);
     setField('colorMid', colors.mid);
     setField('colorHorizon', colors.horizon);
     setField('colorAccent', colors.accent);
+    if (!record) applyTypePreset('planet');
 
     dom.dialog.showModal();
     document.body.classList.add('is-locked');
@@ -328,6 +509,38 @@
     if (dom.dialog.open) dom.dialog.close();
   }
 
+  function resetForm() {
+    if (state.editingId) {
+      const ok = window.confirm('清空表单？当前未保存的修改会丢失。');
+      if (!ok) return;
+    }
+    const box = document.getElementById('editor-ai-input');
+    if (box) box.value = '';
+    aiHint('');
+    showError('');
+    setField('planet', '');
+    setField('site', '');
+    setField('planetEn', '');
+    setField('coords', '');
+    setField('temp', 12);
+    setField('high', '');
+    setField('low', '');
+    setField('condition', '');
+    setField('icon', 'clouds');
+    setField('pressure', '');
+    setField('wind', '');
+    setField('visibility', '');
+    setField('gravity', '');
+    setField('fact', '');
+    setField('atmosphere', '');
+    setField('effect', 'clouds');
+    setField('terrain', 'mountains');
+    setField('orb', 'none');
+    setField('type', 'planet');
+    renderTypeFields('planet', {});
+    applyTypePreset('planet');
+    field('planet').focus();
+  }
   function submit(event) {
     event.preventDefault();
     const data = readForm();
@@ -555,6 +768,15 @@
     }
     dom.cancel.addEventListener('click', closeEditor);
     dom.form.addEventListener('submit', submit);
+    const typeSelect = field('type');
+    if (typeSelect) {
+      typeSelect.addEventListener('change', () => {
+        const next = currentType();
+        applyTypePreset(next);
+        renderTypeFields(next, {});
+        aiHint('已套用「' + ((typeDef(next) || {}).zh || next) + '」的默认配色与场景。');
+      });
+    }
     bindAiAssist();
 
     dom.remove.addEventListener('click', () => {

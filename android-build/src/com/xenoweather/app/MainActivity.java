@@ -40,6 +40,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.Toast;
@@ -98,6 +99,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 42;
 
     private WebView webView;
+    private int lastImeBottom = -1;
     private VideoView fallbackVideo;
     private ServerSocket assetServer;
     private int assetServerPort;
@@ -215,7 +217,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void reportKeyboardHeight(int heightPx) {
+        if (webView == null) return;
+        String script =
+            "(function(){"
+                + "window.__xenoIme=" + heightPx + ";"
+                + "if(window.XenoViewport&&window.XenoViewport.sync){window.XenoViewport.sync();}"
+                + "else{var h=Math.max(240,window.innerHeight-" + heightPx + ");"
+                + "document.documentElement.style.setProperty('--vvh',h+'px');"
+                + "document.documentElement.classList.toggle('kb-open'," + heightPx + ">120);}"
+                + "})();";
+        webView.evaluateJavascript(script, null);
+    }
     @Override
+
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
@@ -252,7 +267,34 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         webView.clearCache(true);
 
+        // Android 15 draws edge-to-edge and ignores adjustResize, so the IME
+        // would cover the page without shrinking it. Feed the keyboard height to
+        // the page instead: --vvh becomes the visible area and the dialog CSS
+        // keeps the last fields above the keyboard.
         webView.addJavascriptInterface(new Bridge(), "xenoAndroid");
+
+        getWindow().getDecorView().setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                    int nav = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                    final int bottom = Math.max(ime, nav);
+                    float density = getResources().getDisplayMetrics().density;
+                    final int cssHeight = Math.round(bottom / (density <= 0f ? 1f : density));
+                    if (bottom != lastImeBottom) {
+                        lastImeBottom = bottom;
+                        view.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                reportKeyboardHeight(cssHeight);
+                            }
+                        });
+                    }
+                }
+                return insets;
+            }
+        });
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override

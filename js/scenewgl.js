@@ -63,6 +63,8 @@
     'uniform float uSunOpacity;',
     'uniform vec3 uCloudHi;',
     'uniform vec3 uCloudLo;',
+    'uniform int uBodyKind;',
+    'uniform vec3 uBodyAccent;',
     CLOUD_UNIFORMS,
     '',
     'float cloudBlob(vec2 p, vec4 rect, float index, float time) {',
@@ -73,6 +75,26 @@
     '  vec2 radius = max(rect.zw * scale, vec2(0.0001));',
     '  vec2 d = (p - centre) / radius;',
     '  return exp(-dot(d, d) * 2.15);',
+    '}',
+    '',
+    'float bodyHash(vec2 p) {',
+    '  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);',
+    '}',
+    'float bodyNoise(vec2 p) {',
+    '  vec2 i = floor(p);',
+    '  vec2 f = fract(p);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  return mix(mix(bodyHash(i), bodyHash(i + vec2(1.0, 0.0)), f.x), mix(bodyHash(i + vec2(0.0, 1.0)), bodyHash(i + vec2(1.0, 1.0)), f.x), f.y);',
+    '}',
+    'float bodyFbm(vec2 p) {',
+    '  float value = 0.0;',
+    '  float amplitude = 0.5;',
+    '  for (int i = 0; i < 4; i++) {',
+    '    value += amplitude * bodyNoise(p);',
+    '    p *= 2.03;',
+    '    amplitude *= 0.5;',
+    '  }',
+    '  return value;',
     '}',
     '',
     'void main() {',
@@ -113,6 +135,72 @@
     '',
     '  // Eleven soft screen-blended cloud blobs.',
     CLOUD_BODY,
+    '',
+    '  // --- body types: star / pulsar / black hole / nebula / comet ---',
+    '  if (uBodyKind > 0) {',
+    '    vec2 bodyPixel = pixel - uSunPos * uRes;',
+    '    float bodyR = max(uSunRadius, min(uRes.x, uRes.y) * 0.16);',
+    '    vec2 q = bodyPixel / bodyR;',
+    '    float d = length(q);',
+    '    float bodyAngle = atan(q.y, q.x);',
+    '    float t = uTime;',
+    '    if (uBodyKind == 1) {',
+    '      float disc = smoothstep(1.03, 0.965, d);',
+    '      float limb = pow(clamp(1.0 - d * 0.9, 0.0, 1.0), 0.5);',
+    '      vec3 photosphere = mix(vec3(1.0, 0.48, 0.14), vec3(1.0, 0.97, 0.84), limb);',
+    '      float gran = bodyFbm(q * 5.0 + vec2(t * 0.02, 0.0));',
+    '      col = mix(col, photosphere * (0.95 + 0.25 * gran) * 1.15, disc);',
+    '      col += uBodyAccent * exp(-pow((d - 1.02) * 10.0, 2.0)) * 0.5;',
+    '      float rays = 0.5 + 0.5 * sin(bodyAngle * 22.0 + t * 0.2);',
+    '      col += uBodyAccent * pow(max(0.0, 1.0 - d * 0.45), 4.0) * 0.18 * rays * step(1.0, d);',
+    '    } else if (uBodyKind == 2) {',
+    '      float disc = smoothstep(1.05, 0.975, d);',
+    '      float limb = pow(clamp(1.0 - d * 0.85, 0.0, 1.0), 0.45);',
+    '      vec3 photosphere = mix(vec3(0.5, 0.04, 0.01), vec3(1.0, 0.55, 0.28), limb);',
+    '      float gran = bodyFbm(q * 3.2 + vec2(0.0, t * 0.015));',
+    '      col = mix(col, photosphere * (0.85 + 0.3 * gran) * 1.05, disc);',
+    '      col += vec3(1.0, 0.42, 0.12) * exp(-pow((d - 1.03) * 6.0, 2.0)) * 0.35;',
+    '    } else if (uBodyKind == 3) {',
+    '      float core = exp(-d * d * 6.0);',
+    '      float spike = exp(-abs(q.x) * 90.0) * exp(-abs(q.y) * 1.6) + exp(-abs(q.y) * 90.0) * exp(-abs(q.x) * 1.6);',
+    '      col += vec3(0.85, 0.93, 1.0) * core * 2.0;',
+    '      col += vec3(0.55, 0.75, 1.0) * spike * 0.32;',
+    '    } else if (uBodyKind == 4) {',
+    '      float core = exp(-d * d * 14.0);',
+    '      float jet = exp(-abs(q.x) * 26.0) * smoothstep(0.15, 2.6, abs(q.y)) * (0.55 + 0.45 * sin(t * 3.2));',
+    '      col += vec3(0.78, 0.9, 1.0) * core * 2.4;',
+    '      col += vec3(0.42, 0.68, 1.0) * jet * 0.95;',
+    '      float pulse = exp(-pow((d - fract(t * 0.35) * 3.2) * 5.0, 2.0));',
+    '      col += vec3(0.5, 0.72, 1.0) * pulse * 0.32;',
+    '    } else if (uBodyKind == 5) {',
+    '      vec2 disk = vec2(q.x, q.y / 0.24);',
+    '      float ring = exp(-pow((length(disk) - 2.4) * 2.0, 2.0));',
+    '      float swirl = 0.55 + 0.45 * sin(bodyAngle * 3.0 + length(disk) * 5.0 - t * 0.9);',
+    '      vec3 diskCol = mix(vec3(1.0, 0.36, 0.06), vec3(1.0, 0.92, 0.7), swirl);',
+    '      col += diskCol * ring * (0.35 + 0.85 * swirl);',
+    '      col += vec3(1.0, 0.76, 0.4) * exp(-pow((d - 1.03) * 8.0, 2.0)) * 0.85;',
+    '      col *= smoothstep(0.97, 1.04, d);',
+    '    } else if (uBodyKind == 6) {',
+    '      float core = exp(-d * d * 40.0);',
+    '      float jet = exp(-abs(q.x) * 14.0) * smoothstep(0.3, 4.0, abs(q.y));',
+    '      float ring = exp(-pow((length(vec2(q.x, q.y / 0.3)) - 1.7) * 3.0, 2.0));',
+    '      col += vec3(0.95, 0.88, 1.0) * core * 2.6;',
+    '      col += vec3(0.6, 0.45, 1.0) * jet * 0.7;',
+    '      col += vec3(0.85, 0.55, 1.0) * ring * 0.55;',
+    '    } else if (uBodyKind == 7) {',
+    '      float cloud = bodyFbm(p * 3.4 + vec2(t * 0.012, -t * 0.008));',
+    '      float mask = smoothstep(0.42, 0.95, cloud) * (0.35 + 0.65 * (1.0 - p.y));',
+    '      col += mix(uBodyAccent * 0.8, vec3(0.42, 0.16, 0.62), cloud) * mask * 0.75;',
+    '    } else if (uBodyKind == 8) {',
+    '      vec2 dir = normalize(vec2(0.82, 0.57));',
+    '      float along = dot(q, dir);',
+    '      float side = abs(dot(q, vec2(-dir.y, dir.x)));',
+    '      float tail = exp(-side * side * 34.0) * smoothstep(0.1, 3.2, along) * exp(-along * 0.42);',
+    '      float core = exp(-d * d * 22.0);',
+    '      col += vec3(0.72, 0.92, 1.0) * core * 1.9;',
+    '      col += vec3(0.5, 0.85, 1.0) * tail * 0.8;',
+    '    }',
+    '  }',
     '',
     '  col = clamp(col, 0.0, 1.0);',
     '  gl_FragColor = vec4(col, 1.0);',
@@ -310,6 +398,8 @@
         'uSunCore',
         'uSunGlow',
         'uSunOpacity',
+        'uBodyKind',
+        'uBodyAccent',
         'uCloudHi',
         'uCloudLo',
         ...Array.from({ length: 11 }, (unused, index) => `uCloud${index}`),
@@ -362,6 +452,7 @@
         width: Math.max(1, window.innerWidth),
         height: Math.max(1, window.innerHeight)
       };
+      const bodyAccent = parseColor(read('--accent'), [1, 0.8, 0.5, 1]);
       const skyTop = parseColor(read('--sky-top'), state.skyTop);
       const skyMid = parseColor(read('--sky-mid'), state.skyMid);
       const skyLow = parseColor(read('--sky-low'), state.skyLow);
@@ -409,6 +500,7 @@
         viewport,
         state.sunRadius * 2
       );
+      state.bodyAccent = bodyAccent.slice(0, 3);
       state.skyTop = skyTop.slice(0, 3);
       state.skyMid = skyMid.slice(0, 3);
       state.skyLow = skyLow.slice(0, 3);
@@ -499,6 +591,8 @@
       gl.uniform3fv(uniforms.uSunCore, state.sunCore);
       gl.uniform3fv(uniforms.uSunGlow, state.sunGlow);
       gl.uniform1f(uniforms.uSunOpacity, state.sunOpacity);
+      gl.uniform1i(uniforms.uBodyKind, state.bodyKind);
+      gl.uniform3fv(uniforms.uBodyAccent, state.bodyAccent);
       gl.uniform3fv(uniforms.uCloudHi, state.cloudHi);
       gl.uniform3fv(uniforms.uCloudLo, state.cloudLo);
       for (let index = 0; index < 11; index += 1) {
@@ -687,6 +781,23 @@
         } else {
           start();
         }
+      },
+      setBodyType(type) {
+        const kinds = {
+          star: 1,
+          redgiant: 2,
+          whitedwarf: 3,
+          neutronstar: 4,
+          pulsar: 4,
+          blackhole: 5,
+          quasar: 6,
+          nebula: 7,
+          comet: 8
+        };
+        const next = kinds[type] || 0;
+        if (next === state.bodyKind) return;
+        state.bodyKind = next;
+        render();
       },
       resize,
       inspect() {

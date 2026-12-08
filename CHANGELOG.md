@@ -1,5 +1,53 @@
 # XenoWeather changelog
 
+## 1.10.38
+
+* Android: dialogs keep a minimum status-bar clearance even when the injected
+  `--safe-top` is missing, so the station list no longer touches the
+  notification bar.
+
+## 1.10.37
+
+* Editor: the pinned save row paints an opaque band above and below itself, so
+  form fields no longer ghost through the gap or the panel padding.
+
+## 1.10.36
+
+* Dialogs: the pinned header + search block is now one opaque sticky panel that
+  also covers the padding strip above it, so scrolled cards no longer peek out.
+* Editor: the pinned title and the cancel/save row use an opaque background too.
+
+## 1.10.35
+
+* GPU scene: the star and red-giant discs now have limb darkening, granulation and
+  a defined edge instead of a soft additive wash; both types also carry their own
+  sun position and size.
+* Dialogs: the observatory list keeps its title and search row pinned, and the
+  body editor keeps its title and the cancel/save row pinned while scrolling.
+
+## 1.10.34
+
+* Android: the IME height is reported by the native shell (Android 15 ignores
+  adjustResize in edge-to-edge), and dialogs are anchored to the visual viewport,
+  so the last fields and the save row stay above the keyboard.
+* Editor: focusing a field scrolls the panel, never the dialog box.
+
+## 1.10.33
+
+* Editor: the form stays inside the visible viewport when the keyboard opens, and
+  the focused field is scrolled back into view (three timed passes).
+* AI fill: the prompt now lists the real option values for icon / effect /
+  terrain / orb, includes the atmosphere field and a type-aware `data` example;
+  invalid select or colour values are skipped instead of blanking the field.
+* Custom bodies: added the clear button next to the AI fill action.
+
+## 1.10.32
+
+* Custom bodies: added a body type (14 kinds from planet to quasar) with its own
+  data fields and default scene, plus a clear button that resets the form.
+* GPU scene: stars, red giants, white dwarfs, neutron stars / pulsars, black
+  holes, quasars, nebulae and comets are now drawn by the scene shader.
+
 ## 1.10.31
 
 * Earth: each fictional weather now picks its own sky (clear / partly / overcast / rain /

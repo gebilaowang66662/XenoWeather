@@ -1485,7 +1485,7 @@
       ? sceneText(science.tagline || '')
       : window.XenoI18n
         ? window.XenoI18n.t('science.customTagline')
-        : '自定义观测站的资料由你填写。';
+        : '自定义天体的资料由你填写。';
 
     if (!science) {
       dom.scienceBody.innerHTML = `
@@ -2016,6 +2016,7 @@
     dom.body.dataset.terrain = location.terrain;
     dom.body.dataset.orb = location.orb;
     dom.body.dataset.weather = location.weatherCategory || '';
+    dom.body.dataset.bodyType = location.bodyType || 'planet';
 
     const sceneIsDay =
         location.id === 'earth'
@@ -2029,6 +2030,9 @@
     applyTheme(location);
     applyTerrain(location);
     if (window.XenoPortrait) window.XenoPortrait.syncStage(location);
+    if (state.sceneGl && state.sceneGl.setBodyType) {
+      state.sceneGl.setBodyType(location.bodyType || 'planet');
+    }
     if (state.sceneGl) {
       state.sceneGl.setTheme(location);
       state.sceneGl.setCovered(document.body.classList.contains('amb-covers'));
@@ -2230,8 +2234,8 @@
     if (!hint) return;
     const custom = window.XenoStore.getCustom();
     hint.textContent = custom.length
-      ? `已创建 ${custom.length} 个自定义观测站，只有它们可以删除。`
-      : '固定观测站不可删除，自定义观测站可随时编辑或删除。';
+      ? `已创建 ${custom.length} 个自定义天体，只有它们可以删除。`
+      : '固定观测站不可删除，自定义天体可随时编辑或删除。';
   }
 
   window.xenoToast = showToast;
