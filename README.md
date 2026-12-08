@@ -238,17 +238,21 @@ powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1
 
 Install by copying the APK to the phone and allowing "install unknown apps". Known Android limits: the WebView does not grant geolocation over `file://`, so use the city search; Caiyun sends no CORS headers inside the WebView and needs a proxy URL.
 
-## Sponsor
+<details>
+<summary>☕ Support this project</summary>
 
-If the project is fun for you, you can buy the author a coffee:
+Sponsoring is completely optional and never unlocks anything.
 
 <p align="center">
-  <img src="assets/sponsor/wechat.png" alt="WeChat tip" width="220" />
-  <img src="assets/sponsor/alipay.png" alt="Alipay tip" width="220" />
+  <img src="assets/sponsor/wechat.png" alt="WeChat tip" width="200" />
+  <img src="assets/sponsor/alipay.png" alt="Alipay tip" width="200" />
 </p>
 
 <p align="center">WeChat · Alipay</p>
 
+</details>
+
 ---
 
 **XENO-7 atmosphere simulator** · all weather is for entertainment only.
+
