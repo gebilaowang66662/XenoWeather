@@ -238,17 +238,21 @@ powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1
 
 安装：把 APK 传到手机后点击安装，需允许「安装未知来源应用」。安卓端已知限制：`file://` 下 WebView 不提供定位权限，请用城市搜索；彩云天气在 WebView 里没有 CORS 头，需要填写代理地址。
 
-## 赞助
+<details>
+<summary>☕ 赞助这个项目</summary>
 
-如果这个项目让你觉得有意思，可以请作者喝杯咖啡：
+赞赏完全自愿，不影响任何功能。
 
 <p align="center">
-  <img src="assets/sponsor/wechat.png" alt="微信赞赏" width="220" />
-  <img src="assets/sponsor/alipay.png" alt="支付宝赞赏" width="220" />
+  <img src="assets/sponsor/wechat.png" alt="微信赞赏" width="200" />
+  <img src="assets/sponsor/alipay.png" alt="支付宝赞赏" width="200" />
 </p>
 
 <p align="center">微信 · 支付宝</p>
 
+</details>
+
 ---
 
 **XENO-7 大气模拟器** · 所有天气仅供娱乐。
+
