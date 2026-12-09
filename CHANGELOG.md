@@ -1,5 +1,10 @@
 # XenoWeather changelog
 
+## 1.10.52
+
+* Custom bodies: the editor gains a 天际行星 colour field that tints the sky orb
+  (lightened rim, base colour, darkened limb) on top of the size/opacity presets.
+
 ## 1.10.51
 
 * Custom bodies: the sky orb finally renders - the theme now carries an orb size

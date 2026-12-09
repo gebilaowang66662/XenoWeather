@@ -23,6 +23,7 @@
     'colorMid',
     'colorHorizon',
     'colorAccent',
+    'colorOrb',
     'effect',
     'terrain',
     'orb',
@@ -160,6 +161,7 @@
     if (preset.mid) setField('colorMid', preset.mid);
     if (preset.horizon) setField('colorHorizon', preset.horizon);
     if (preset.accent) setField('colorAccent', preset.accent);
+    if (preset.orbColor) setField('colorOrb', preset.orbColor);
     if (def.defaultEffect) setField('effect', def.defaultEffect);
     if (def.defaultTerrain) setField('terrain', def.defaultTerrain);
     if (def.defaultOrb) setField('orb', def.defaultOrb);
@@ -170,7 +172,8 @@
       top: field('colorTop').value,
       mid: field('colorMid').value,
       horizon: field('colorHorizon').value,
-      accent: field('colorAccent').value
+      accent: field('colorAccent').value,
+      orb: field('colorOrb').value
     };
     const themed = window.XenoTheme;
     colors.low = themed ? themed.lighten(colors.mid, 0.42) : colors.mid;
@@ -509,6 +512,7 @@
     setField('colorMid', colors.mid);
     setField('colorHorizon', colors.horizon);
     setField('colorAccent', colors.accent);
+    setField('colorOrb', colors.orb || colors.accent);
     if (!record) applyTypePreset('planet');
 
     dom.dialog.showModal();

@@ -125,6 +125,8 @@
         ? window.XenoBodyTypes.byId(item.type || 'planet')
         : null;
     const preset = (typeDef && typeDef.preset) || {};
+    // A custom orb colour tints the sky body; without one the theme derives it.
+    const orbBase = (item.colors && item.colors.orb) || null;
     const atmosphereList = (() => {
       if (Array.isArray(item.atmosphere)) return item.atmosphere;
       if (typeof item.atmosphere !== 'string' || !item.atmosphere.trim()) return [];
@@ -148,6 +150,9 @@
       accent2: item.colors?.accent2 || DEFAULT_THEME.accent2,
       sunSize: preset.sunSize || '14vmax',
       orbOpacity: ORB_PRESETS[item.orb || 'none'].opacity,
+      orbA: orbBase ? window.XenoTheme.lighten(orbBase, 0.18) : undefined,
+      orbB: orbBase || undefined,
+      orbC: orbBase ? window.XenoTheme.darken(orbBase, 0.35) : undefined,
       orbSize: ORB_PRESETS[item.orb || 'none'].size,
       sunX: preset.sunX || '82%',
       sunY: preset.sunY || '14%',
