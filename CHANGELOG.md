@@ -1,5 +1,11 @@
 # XenoWeather changelog
 
+## 1.10.53
+
+* About: a 检查更新 button asks the GitHub release feed for the newest tag and
+  reports either 'up to date' or a link to the new build; the version number is
+  read from `js/data.js` instead of being hard-coded.
+
 ## 1.10.52
 
 * Custom bodies: the editor gains a 天际行星 colour field that tints the sky orb

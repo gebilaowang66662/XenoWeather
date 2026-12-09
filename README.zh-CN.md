@@ -227,7 +227,7 @@ npm run dist       # 输出 dist\XenoWeather-<版本>-win-x64.zip
 
 `android-build/` 是 Android WebView 壳：`MainActivity` 负责窗口、状态栏、定位桥、视频缓存与 `appassets.androidplatform.net` 下的网页加载，网页文件与桌面版共用。
 
-可直接安装的 APK 见 [Releases](https://github.com/gebilaowang66662/XenoWeather/releases)（versionCode 95 / versionName 1.10.52，minSdk 24 / targetSdk 36）。
+可直接安装的 APK 见 [Releases](https://github.com/gebilaowang66662/XenoWeather/releases)（versionCode 96 / versionName 1.10.53，minSdk 24 / targetSdk 36）。
 
 重新打包（无需 Gradle，使用本机 Android SDK 的 `aapt2` / `d8` / `zipalign` / `apksigner`）：
 

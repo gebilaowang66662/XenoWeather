@@ -40,7 +40,9 @@
       languageSwitch: $('#language-switch'),
       aboutVersion: $('#about-version'),
       aboutElectron: $('#about-electron'),
-      aboutChrome: $('#about-chrome')
+      aboutChrome: $('#about-chrome'),
+      checkUpdate: $('#check-update'),
+      updateStatus: $('#update-status')
     };
   }
 
@@ -499,6 +501,10 @@ function showSponsorGuide(pay, saved) {
 
     dom.close.addEventListener('click', closeSelf);
 
+    if (dom.checkUpdate) {
+      dom.checkUpdate.addEventListener('click', checkForUpdates);
+    }
+
     document.addEventListener('xeno:language-changed', refreshLanguage);
 
     dom.dialog.addEventListener('close', () => {
@@ -659,11 +665,102 @@ function showSponsorGuide(pay, saved) {
     });
   }
 
+  // ---------------------------------------------------------------
+  // Update check: asks the public GitHub release feed for the newest
+  // tag and compares it with the version baked into js/data.js.
+  // ---------------------------------------------------------------
+
+  const RELEASE_API =
+    'https://api.github.com/repos/gebilaowang66662/XenoWeather/releases/latest';
+  const RELEASE_PAGE = 'https://github.com/gebilaowang66662/XenoWeather/releases/latest';
+
+  function currentVersion() {
+    const app = (window.XENO_DATA && window.XENO_DATA.app) || {};
+    return String(app.version || '0.0.0');
+  }
+
+  function versionParts(text) {
+    return String(text || '')
+      .trim()
+      .replace(/^v/i, '')
+      .split(/[.+-]/)
+      .map((part) => parseInt(part, 10))
+      .map((value) => (Number.isFinite(value) ? value : 0));
+  }
+
+  function compareVersions(a, b) {
+    const left = versionParts(a);
+    const right = versionParts(b);
+    const length = Math.max(left.length, right.length);
+    for (let index = 0; index < length; index += 1) {
+      const x = left[index] || 0;
+      const y = right[index] || 0;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+
+  function updateHint(zh, en) {
+    return window.XenoI18n && window.XenoI18n.get() === 'en' ? en : zh;
+  }
+
+  function setUpdatestatus(text, tone) {
+    if (!dom.updateStatus) return;
+    dom.updateStatus.textContent = text;
+    dom.updateStatus.dataset.tone = tone || '';
+  }
+
+  async function checkForUpdates() {
+    if (!dom.checkUpdate) return;
+    if (dom.checkUpdate.disabled) return;
+    const current = currentVersion();
+    dom.checkUpdate.disabled = true;
+    setUpdatestatus(updateHint('正在检查…', 'Checking…'), 'pending');
+    try {
+      const response = await fetch(RELEASE_API, {
+        headers: { Accept: 'application/vnd.github+json' },
+        cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const payload = await response.json();
+      const latestTag = String(payload.tag_name || '').trim();
+      const latest = latestTag.replace(/^v/i, '');
+      if (!latest) throw new Error('no tag');
+      if (compareVersions(latest, current) > 0) {
+        setUpdatestatus('', 'newer');
+        if (dom.updateStatus) {
+          const link = document.createElement('a');
+          link.href = payload.html_url || RELEASE_PAGE;
+          link.target = '_blank';
+          link.rel = 'noreferrer';
+          link.className = 'text-link';
+          link.textContent = updateHint(
+            '发现新版本 v' + latest + '，去下载',
+            'Version v' + latest + ' is available - download'
+          );
+          dom.updateStatus.appendChild(
+            document.createTextNode(updateHint('当前 v' + current + '，', 'You have v' + current + '. '))
+          );
+          dom.updateStatus.appendChild(link);
+        }
+      } else {
+        setUpdatestatus(updateHint('已是最新版本 v' + current, 'Up to date (v' + current + ')'), 'ok');
+      }
+    } catch (error) {
+      // Offline is the common case; keep the message calm and actionable.
+      setUpdatestatus(
+        updateHint('检查失败，请检查网络后重试', 'Check failed - check your connection'),
+        'error'
+      );
+    } finally {
+      dom.checkUpdate.disabled = false;
+    }
+  }
   function open() {
     if (!dom.dialog || dom.dialog.open) return;
     switchTab('data');
     syncLanguageSwitch();
-    if (dom.aboutVersion) dom.aboutVersion.textContent = '1.0.0';
+    if (dom.aboutVersion) dom.aboutVersion.textContent = currentVersion();
     const desktop = window.xenoDesktop || null;
     if (dom.aboutElectron) {
       dom.aboutElectron.textContent = desktop ? desktop.electron : 'Web';
