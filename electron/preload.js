@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('xenoDesktop', {
       String(url),
       requestId ? String(requestId) : ''
     ),
+  cacheStatus: (requestId) =>
+    ipcRenderer.invoke('xeno:cache-status', String(requestId || '')),
   cancelCache: (requestId) =>
     ipcRenderer.send('xeno:cancel-cache', String(requestId || '')),
   openCacheFolder: () => ipcRenderer.invoke('xeno:cache-open'),

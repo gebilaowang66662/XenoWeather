@@ -227,7 +227,7 @@ Fill in a body name, a station name, a temperature and a weather description; le
 
 `android-build/` is the Android WebView shell. `MainActivity` owns the window, the status bar, the location bridge, the video cache and loading the web app from `appassets.androidplatform.net`; the web files are shared with the desktop build.
 
-Installable APKs are on the [Releases](https://github.com/gebilaowang66662/XenoWeather/releases) page (versionCode 97 / versionName 1.10.54, minSdk 24 / targetSdk 36).
+Installable APKs are on the [Releases](https://github.com/gebilaowang66662/XenoWeather/releases) page (versionCode 98 / versionName 1.10.55, minSdk 24 / targetSdk 36).
 
 Rebuild without Gradle, using the local Android SDK's `aapt2` / `d8` / `zipalign` / `apksigner`:
 

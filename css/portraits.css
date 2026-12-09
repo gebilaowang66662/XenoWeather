@@ -933,3 +933,38 @@ body.amb-covers .lava {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* Progress row for a video download: survives closing and reopening the
+   dossier, so the cancel button has to live here and not only in the form. */
+.portrait-cachebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0 2px;
+}
+
+.portrait-cachebar .portrait-cache {
+  margin: 0;
+}
+
+.portrait-cache__cancel {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.portrait-cache__cancel:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.portrait-cache__cancel:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

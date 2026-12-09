@@ -1,5 +1,12 @@
 # XenoWeather changelog
 
+## 1.10.55
+
+* Video downloads keep their progress row and a cancel button when the dossier or
+  the whole page is closed and reopened: the job is written to localStorage, the
+  main process keeps a status registry, and reopening re-attaches, finishes the
+  bookkeeping, or cancels. Only cancelling stops it.
+
 ## 1.10.54
 
 * Bodies that fill the sky (stars, white dwarfs, neutron stars, pulsars, black

@@ -340,7 +340,12 @@ function cacheFileUrl(name) {
 function installVideoCache() {
   // requestId -> AbortController, so the page can cancel an ongoing download.
   const cacheControllers = new Map();
+  ipcMain.handle('xeno:cache-status', (event, requestId) =>
+    cacheJobSnapshot(requestId)
+  );
+
   ipcMain.on('xeno:cancel-cache', (event, requestId) => {
+    rememberCacheJob(requestId, { state: 'cancelled', finishedAt: Date.now() });
     const controller = cacheControllers.get(String(requestId || ''));
     if (!controller) return;
     try {
@@ -424,6 +429,44 @@ function installVideoCache() {
     }
   });
 
+  // Jobs outlive the window that started them: the renderer can close, reopen
+  // and ask for the same id to keep showing progress and offer cancel.
+  const cacheJobs = new Map();
+
+  function cacheJobSnapshot(id) {
+    const job = cacheJobs.get(String(id || ''));
+    if (!job) return { state: 'missing' };
+    return {
+      state: job.state,
+      received: job.received,
+      total: job.total,
+      url: job.url || '',
+      error: job.error || ''
+    };
+  }
+
+  function rememberCacheJob(id, patch) {
+    if (!id) return;
+    const key = String(id);
+    const job = cacheJobs.get(key) || {
+      state: 'running',
+      received: 0,
+      total: 0,
+      url: '',
+      error: '',
+      startedAt: Date.now()
+    };
+    Object.assign(job, patch);
+    cacheJobs.set(key, job);
+    // Finished jobs stick around for a while so a reopened page can finish the
+    // bookkeeping; anything older is dropped.
+    const cutoff = Date.now() - 15 * 60 * 1000;
+    cacheJobs.forEach((value, key2) => {
+      if (value.state !== 'running' && (value.finishedAt || 0) < cutoff) {
+        cacheJobs.delete(key2);
+      }
+    });
+  }
   ipcMain.handle('xeno:cache-video', async (event, rawUrl, requestId) => {
     let lastReport = 0;
     const report = (received, total, force) => {
@@ -432,6 +475,7 @@ function installVideoCache() {
       // ~10 updates per second is plenty for a progress label.
       if (!force && now - lastReport < 100 && received !== total) return;
       lastReport = now;
+      rememberCacheJob(requestId, { received, total });
       try {
         event.sender.send('xeno:cache-progress', {
           id: String(requestId),
@@ -509,8 +553,21 @@ function installVideoCache() {
       const file = path.join(cacheDir, hash + extension);
       fs.writeFileSync(file, buffer);
       report(buffer.length, buffer.length, true);
-      return pathToFileURL(file).toString();
+      const fileUrl = pathToFileURL(file).toString();
+      rememberCacheJob(requestId, {
+        state: 'done',
+        url: fileUrl,
+        received: buffer.length,
+        total: buffer.length,
+        finishedAt: Date.now()
+      });
+      return fileUrl;
     } catch (error) {
+      rememberCacheJob(requestId, {
+        state: error && error.name === 'AbortError' ? 'cancelled' : 'error',
+        error: String((error && error.message) || error),
+        finishedAt: Date.now()
+      });
       if (error && error.name === 'AbortError' && requestId) {
         try {
           event.sender.send('xeno:cache-progress', { id: String(requestId), cancelled: true });

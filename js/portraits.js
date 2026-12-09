@@ -121,6 +121,58 @@
   // The dossier can be closed while a video downloads; the job keeps running in
   // the main process, so its progress lives here instead of in the picker DOM.
   let cacheJob = null;
+
+  // A download keeps running after the page is closed, so the job is also
+  // written to localStorage: reopening the dossier shows the same progress and
+  // the same cancel button until the user cancels or it finishes.
+  const PENDING_KEY = 'xeno-cache-pending-v1';
+  const PENDING_TTL = 12 * 60 * 60 * 1000;
+  let pendingWriteAt = 0;
+
+  function readPendingJob() {
+    try {
+      const raw = window.localStorage.getItem(PENDING_KEY);
+      if (!raw) return null;
+      const job = JSON.parse(raw);
+      if (!job || !job.url || !job.platform) return null;
+      if (Date.now() - Number(job.startedAt || 0) > PENDING_TTL) return null;
+      return job;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function writePendingJob(job, force) {
+    if (!job) return;
+    const now = Date.now();
+    // Progress ticks arrive ~4x a second; the label does not need that many writes.
+    if (!force && now - pendingWriteAt < 600) return;
+    pendingWriteAt = now;
+    try {
+      window.localStorage.setItem(PENDING_KEY, JSON.stringify(job));
+    } catch (error) {
+      /* storage full: the job still runs, it just cannot be resumed */
+    }
+  }
+
+  function clearPendingJob(id) {
+    const job = readPendingJob();
+    if (id && job && job.id && job.id !== id) return;
+    try {
+      window.localStorage.removeItem(PENDING_KEY);
+    } catch (error) {
+      /* ignore */
+    }
+    pendingWriteAt = 0;
+  }
+
+  function pendingPercent(job) {
+    if (!job) return null;
+    if (job.total > 0) {
+      return Math.min(99, Math.round((job.received / job.total) * 100));
+    }
+    return null;
+  }
   // True while a slider is being dragged: the phone renders a cheaper stack.
   let tuningActive = false;
   let lastBlurWritten = -1;
@@ -416,6 +468,10 @@
       try {
         const started = JSON.parse(String(bridge.startVideoCache(url) || '{}'));
         if (!started || !started.ok || !started.id) return '';
+        if (state && typeof state.onStart === 'function') state.onStart(started.id);
+        if (!state || !state.cancel) {
+          if (state) state.cancel = () => {};
+        }
         if (state) {
           state.cancel = () => {
             try {
@@ -1349,13 +1405,39 @@
     const report =
       typeof onProgress === 'function' ? onProgress : function () {};
     let src = url;
+    const desktopBridge = window.xenoDesktop;
+    const androidBridge = window.xenoAndroid;
+    const job = {
+      id: '',
+      platform:
+        desktopBridge && typeof desktopBridge.cacheVideo === 'function'
+          ? 'desktop'
+          : androidBridge && typeof androidBridge.startVideoCache === 'function'
+            ? 'android'
+            : 'web',
+      url,
+      locationId: locationId || '',
+      startedAt: Date.now(),
+      received: 0,
+      total: 0
+    };
+    // Every tick updates both the label and the resume record.
+    const track = (progress) => {
+      const p = progress || {};
+      job.received = Number(p.received || 0);
+      job.total = Number(p.total || 0);
+      writePendingJob(job);
+      report(p);
+    };
     const cacheState = { cancelled: false, cancel: null };
     activeCacheCancel = () => {
       cacheState.cancelled = true;
       if (cacheState.cancel) cacheState.cancel();
     };
-    if (window.xenoDesktop && typeof window.xenoDesktop.cacheVideo === 'function') {
+    if (job.platform === 'desktop') {
       const requestId = `r-${Date.now().toString(36)}`;
+      job.id = requestId;
+      writePendingJob(job, true);
       cacheState.cancel = () => {
         if (typeof window.xenoDesktop.cancelCache === 'function') {
           window.xenoDesktop.cancelCache(requestId);
@@ -1369,7 +1451,7 @@
                 cacheState.cancelled = true;
                 return;
               }
-              report({
+              track({
                 received: payload.received || 0,
                 total: payload.total || 0,
                 percent: payload.total
@@ -1395,10 +1477,10 @@
         );
       }
       src = sameOriginVideoUrl(cached);
-    } else if (window.xenoAndroid) {
+    } else if (job.platform === 'android') {
       // A cached file beats a live proxy: the media stack can seek it and the
       // bytes arrive once instead of being re-read by the demuxer.
-      const cached = await androidCacheVideo(url, report, cacheState);
+      const cached = await androidCacheVideo(url, track, cacheState);
       if (cacheState.cancelled) {
         const abort = new Error(t('portrait.cacheCancelled', '已取消下载'));
         abort.cancelled = true;
@@ -1407,6 +1489,13 @@
       src = cached || androidProxyVideoUrl(url);
     }
     activeCacheCancel = null;
+    const record = persistVideoRecord(src, url, locationId);
+    clearPendingJob(job.id);
+    return record;
+  }
+
+  // Shared by a live download and by a resumed one.
+  function persistVideoRecord(src, url, locationId) {
     const index = customsFor(locationId).length + 1;
     const record = {
       id: `c-${Date.now().toString(36)}`,
@@ -1463,6 +1552,164 @@
     activeCacheCancel = null;
   }
 
+
+  // ---------------------------------------------------------------
+  // Resume: a job started before the page was closed (or reloaded) keeps its
+  // progress row and its cancel button until it finishes or the user cancels.
+  // ---------------------------------------------------------------
+
+  async function cacheJobStatus(job) {
+    if (!job) return null;
+    try {
+      if (
+        job.platform === 'android' &&
+        window.xenoAndroid &&
+        typeof window.xenoAndroid.videoCacheProgress === 'function'
+      ) {
+        return JSON.parse(
+          String(window.xenoAndroid.videoCacheProgress(job.id) || '{}')
+        );
+      }
+      if (
+        job.platform === 'desktop' &&
+        window.xenoDesktop &&
+        typeof window.xenoDesktop.cacheStatus === 'function'
+      ) {
+        return await window.xenoDesktop.cacheStatus(job.id);
+      }
+    } catch (error) {
+      return null;
+    }
+    return null;
+  }
+
+  function cancelRemoteCache(job) {
+    if (!job) return false;
+    try {
+      if (
+        job.platform === 'android' &&
+        window.xenoAndroid &&
+        typeof window.xenoAndroid.cancelVideoCache === 'function'
+      ) {
+        window.xenoAndroid.cancelVideoCache(job.id);
+        return true;
+      }
+      if (
+        job.platform === 'desktop' &&
+        window.xenoDesktop &&
+        typeof window.xenoDesktop.cancelCache === 'function'
+      ) {
+        window.xenoDesktop.cancelCache(job.id);
+        return true;
+      }
+    } catch (error) {
+      return false;
+    }
+    return false;
+  }
+
+  function repaintPicker(locationId) {
+    const picker = document.querySelector('.portrait-picker');
+    if (picker && picker.isConnected) renderPicker(picker, locationId || '');
+  }
+
+  // The download finished while the page was closed: turn it into a record.
+  function finalizeResumedJob(job, status) {
+    let src = '';
+    if (job.platform === 'android' && status && status.name) {
+      src = new URL(`__video-cache/${status.name}`, window.location.href).href;
+    } else if (job.platform === 'desktop' && status && status.url) {
+      src = sameOriginVideoUrl(status.url);
+    }
+    clearPendingJob(job.id);
+    if (!src) return;
+    try {
+      persistVideoRecord(src, job.url, job.locationId || '');
+      if (window.XenoApp && window.XenoApp.showToast) {
+        window.XenoApp.showToast(t('portrait.cacheDone', '视频已缓存'));
+      }
+    } catch (error) {
+      if (window.XenoApp && window.XenoApp.showToast) {
+        window.XenoApp.showToast(String(error.message || error));
+      }
+    }
+    repaintPicker(job.locationId);
+  }
+
+  function pollResumedJob(job) {
+    const jobId = job.id;
+    const tick = async () => {
+      if (!cacheJob || cacheJob.remoteId !== jobId) return;
+      const status = await cacheJobStatus(job);
+      if (!cacheJob || cacheJob.remoteId !== jobId) return;
+      if (!status || status.state === 'missing') {
+        clearPendingJob(jobId);
+        cacheJob = null;
+        repaintPicker(job.locationId);
+        // The process died with the download (phones kill the WebView): say so
+        // instead of dropping the row without a word.
+        if (job.platform === 'android' && window.XenoApp && window.XenoApp.showToast) {
+          window.XenoApp.showToast(
+            t('portrait.cacheInterrupted', '下载已中断，请重新添加链接')
+          );
+        }
+        return;
+      }
+      if (status.state === 'done') {
+        cacheJob = null;
+        finalizeResumedJob(job, status);
+        return;
+      }
+      if (status.state === 'cancelled' || status.state === 'error') {
+        clearPendingJob(jobId);
+        cacheJob = null;
+        repaintPicker(job.locationId);
+        return;
+      }
+      cacheJob.received = Number(status.received || 0);
+      cacheJob.total = Number(status.total || 0);
+      cacheJob.percent =
+        cacheJob.total > 0
+          ? Math.min(99, Math.round((cacheJob.received / cacheJob.total) * 100))
+          : null;
+      const live = document.querySelector('[data-cache-status]');
+      if (live) live.textContent = cacheJobText(cacheJob);
+      window.setTimeout(tick, 700);
+    };
+    window.setTimeout(tick, 350);
+  }
+
+  // Reattaches the picker to a running download; safe to call on every render.
+  function resumePendingJob() {
+    if (cacheJob) return;
+    const job = readPendingJob();
+    if (!job) return;
+    cacheJob = {
+      locationId: job.locationId || '',
+      percent: pendingPercent(job),
+      received: Number(job.received || 0),
+      total: Number(job.total || 0),
+      startedAt: Number(job.startedAt || 0),
+      resumed: true,
+      remoteId: job.id,
+      platform: job.platform
+    };
+    pollResumedJob(job);
+  }
+
+  // The cancel button inside the progress row.
+  function cancelActiveCache() {
+    const resumed = cacheJob && cacheJob.resumed;
+    if (resumed) {
+      const job = readPendingJob();
+      if (job) cancelRemoteCache(job);
+      clearPendingJob();
+      cacheJob = null;
+      repaintPicker(job ? job.locationId : '');
+      return true;
+    }
+    return cancelCache();
+  }
   function addFile(file, locationId) {
     if (!file) return Promise.reject(new Error(t('portrait.noFile', '没有选择图片')));
     const type = file.type || '';
@@ -3998,6 +4245,8 @@
 
   function renderPicker(container, locationId) {
     if (!container) return;
+    // Reopening the dossier re-attaches to a download that is still running.
+    if (!cacheJob) resumePendingJob();
     // A dossier must never open in tuning mode: a missed pointer release used to
     // leave the whole panel hidden (it looked like the info screen vanished).
     if (tuningActive) applyTuning(false);
@@ -4034,7 +4283,12 @@
       `<span>${t('portrait.hint', '选用一张照片，主页会同步显示')}</span>` +
       `</div>` +
       (cacheJob && (!cacheJob.locationId || cacheJob.locationId === locationId)
-        ? `<p class="portrait-cache" data-cache-status>${cacheJobText(cacheJob)}</p>` +
+        ? `<div class="portrait-cachebar">` +
+          `<p class="portrait-cache" data-cache-status>${cacheJobText(cacheJob)}</p>` +
+          `<button class="portrait-cache__cancel" type="button" data-cancel-pending>${
+            language ? 'Cancel' : '取消'
+          }</button>` +
+          `</div>` +
           `<p class="portrait-cache__hint" data-cache-hint>${t(
               'portrait.cacheHint',
               '可以关闭档案，下载会继续'
@@ -4226,10 +4480,12 @@
         startedAt: Date.now()
       };
       cacheJob = job;
+      // Paint the progress row straight away so the cancel button is reachable
+      // without closing and reopening the dossier first.
+      if (holder && holder.isConnected) renderPicker(holder, locationId);
       const paintJob = () => {
         const live = document.querySelector('[data-cache-status]');
-        if (!live) return;
-        live.textContent = cacheJobText(job);
+        if (live) live.textContent = cacheJobText(job);
       };
       addVideoUrl(input.value, locationId, (progress) => {
         const p = progress || {};
@@ -4237,7 +4493,7 @@
         job.received = Number(p.received || 0);
         job.total = Number(p.total || 0);
         paintJob();
-        if (!button) return;
+        if (!button || !button.isConnected) return;
         button.textContent =
           typeof p.percent === 'number'
             ? `${caching} ${p.percent}%`
@@ -4256,6 +4512,7 @@
           }
         })
         .catch((error) => {
+          clearPendingJob();
           if (error && error.cancelled) return; // user cancelled, no toast
           if (window.XenoApp && window.XenoApp.showToast) {
             window.XenoApp.showToast(String(error.message || error));
@@ -4285,6 +4542,15 @@
     document.addEventListener('click', (event) => {
       // Android WebView ignores target="_blank"; route the NASA credit through
       // the native bridge so it opens in the system browser.
+      const pendingCancel = event.target.closest('[data-cancel-pending]');
+      if (pendingCancel) {
+        event.preventDefault();
+        event.stopPropagation();
+        pendingCancel.disabled = true;
+        cancelActiveCache();
+        return;
+      }
+
       const cancelBtn = event.target.closest('[data-cancel-cache]');
       if (cancelBtn) {
         event.preventDefault();
