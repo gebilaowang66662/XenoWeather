@@ -255,28 +255,39 @@
     Object.keys(fields).forEach((key) => {
       lines.push(`- ${key}: ${fields[key]}`);
     });
-    const current = typeDef(currentType());
-    if (current) {
-      lines.push('');
-      lines.push(
-        '当前类型「' + (english() ? current.en : current.zh) + '」的专属字段（放在 data 对象里）：'
-      );
-      current.fields.forEach((item) => {
-        lines.push('- ' + item.key + ': ' + (english() ? item.en : item.zh) + '，例如 ' + (item.ph || ''));
-      });
-    }
+    // Every type is described up front: one prompt is enough to ask for any
+    // kind of body ("give me a black hole") and get a complete data object.
     lines.push('');
+    lines.push('可选 type（天体类型）与各自的 data 字段，任选一种：');
+    typeList().forEach((def) => {
+      const label = english() ? def.en : def.zh;
+      const keys = def.fields
+        .map(
+          (item) =>
+            item.key +
+            '（' +
+            (english() ? item.en : item.zh) +
+            '，如 ' +
+            (item.ph || '') +
+            '）'
+        )
+        .join('、');
+      lines.push('- ' + def.id + '（' + label + '）：' + keys);
+    });
+    lines.push('');
+    lines.push('规则：type 只能取上面列出的 id；data 只填该类型的字段，其他键会被忽略。');
     lines.push('示例：');
+    const planetDef = typeDef('planet');
     const exampleData = {};
-    if (current) {
-      current.fields.slice(0, 3).forEach((item) => {
+    if (planetDef) {
+      planetDef.fields.slice(0, 3).forEach((item) => {
         exampleData[item.key] = item.ph || '';
       });
     }
     lines.push(
       JSON.stringify(
         {
-          type: current ? current.id : 'planet',
+          type: 'planet',
           planet: '塔图因',
           site: '沙丘观测站',
           planetEn: 'TATOOINE',

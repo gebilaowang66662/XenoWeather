@@ -111,6 +111,14 @@
     accent2: '#5db6d8'
   };
 
+  // The scene orb is hidden unless the theme carries a size and an opacity;
+  // built-in stations set those in their palettes, custom ones need a map.
+  const ORB_PRESETS = {
+    none: { size: '0vmax', opacity: 0 },
+    smooth: { size: '58vmax', opacity: 0.4 },
+    bands: { size: '62vmax', opacity: 0.42 },
+    ringed: { size: '56vmax', opacity: 0.4 }
+  };
   function customToLocation(item) {
     const typeDef =
       window.XenoBodyTypes && window.XenoBodyTypes.byId
@@ -139,6 +147,8 @@
       accent: item.colors?.accent || DEFAULT_THEME.accent,
       accent2: item.colors?.accent2 || DEFAULT_THEME.accent2,
       sunSize: preset.sunSize || '14vmax',
+      orbOpacity: ORB_PRESETS[item.orb || 'none'].opacity,
+      orbSize: ORB_PRESETS[item.orb || 'none'].size,
       sunX: preset.sunX || '82%',
       sunY: preset.sunY || '14%',
       sunOpacity: preset.sunOpacity === undefined ? 0.5 : preset.sunOpacity

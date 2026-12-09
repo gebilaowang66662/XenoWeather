@@ -1,5 +1,12 @@
 # XenoWeather changelog
 
+## 1.10.51
+
+* Custom bodies: the sky orb finally renders - the theme now carries an orb size
+  and opacity instead of defaulting to zero.
+* AI fill: one prompt now lists every body type with its own data fields, so a
+  single copy can answer 'give me a black hole' or any other type.
+
 ## 1.10.50
 
 * Charts: axis ticks use compact e-notation (`1.2e6`) and the gutter is
