@@ -1,5 +1,54 @@
 # XenoWeather changelog
 
+## 1.10.46
+
+* Home (phone): the same breathing room now sits between the field note and the
+  switcher row (28px, 16px on short screens), matching the desktop layout.
+
+## 1.10.45
+
+* Home (phone): the chips are a fixed two-row grid - pressure + wind on the
+  first line, visibility on the second - so every station has the same height.
+* Home (desktop): the reserved air now sits under the field note and above the
+  switcher; the chips stay on one line.
+
+## 1.10.44
+
+* Home: the station switcher no longer jumps between stations. The temperature
+  block, the chip rows and the field note each reserve their tallest variant, and
+  the note is clamped to two lines.
+
+## 1.10.43
+
+* Home: the "Next up" panel now uses the same frosted glass as the metric chips
+  (blur 14px, 7% white, hairline inset border), on desktop and Android.
+* Cleanup: removed an invalid leftover `.forecast-panel::before` rule.
+
+## 1.10.42
+
+* Android: the WebView keeps its native overscroll, so a fling ends with the
+  stretch / rubber band instead of a dead stop.
+* CSS: `body` no longer sets `overscroll-behavior-y: contain`, which had
+  disabled the page-level pull.
+
+## 1.10.41
+
+* Dialogs: the pinned bars now follow the planet-dossier pattern - the panel
+  loses its top padding, the bar carries its own padding and fades into the
+  content over 16px, so it no longer paints over the first card row or the AI box.
+* Editor: the save row bleeds to the panel bottom, so no strip of content
+  remains under it.
+
+## 1.10.40
+
+* Android: the dialog panel height now subtracts `--safe-top`, so the station
+  list sits below the notification bar instead of overlapping it.
+
+## 1.10.39
+
+* Android: dialogs keep a minimum status-bar clearance even when the injected
+  `--safe-top` is missing.
+
 ## 1.10.38
 
 * Android: dialogs keep a minimum status-bar clearance even when the injected
