@@ -165,6 +165,7 @@
     if (def.defaultEffect) setField('effect', def.defaultEffect);
     if (def.defaultTerrain) setField('terrain', def.defaultTerrain);
     if (def.defaultOrb) setField('orb', def.defaultOrb);
+    syncOrbField(typeId);
   }
 
   function readForm() {
@@ -220,6 +221,35 @@
     return Array.from(element.options).map((option) => option.value);
   }
 
+  // Types where a planet hanging in the sky makes no sense (the body itself
+  // fills the view). They always render with orb: none.
+  function typeAllowsOrb(typeId) {
+    const def = typeDef(typeId);
+    return !def || def.allowOrb !== false;
+  }
+
+  function noOrbTypeNames() {
+    return typeList()
+      .filter((def) => def.allowOrb === false)
+      .map((def) => (english() ? def.en : def.zh))
+      .join('、');
+  }
+
+  function syncOrbField(typeId) {
+    const select = field('orb');
+    if (!select) return;
+    const allowed = typeAllowsOrb(typeId);
+    select.disabled = !allowed;
+    select.dataset.locked = allowed ? 'false' : 'true';
+    select.title = allowed
+      ? ''
+      : english()
+        ? 'This body type has no sky orb'
+        : '该天体类型没有天际行星';
+    if (!allowed) {
+      select.value = 'none';
+    }
+  }
   function aiFields() {
     return {
       type: '天体类型：' + typeList().map((item) => item.id).join(' | '),
@@ -244,7 +274,7 @@
       colorAccent: '强调色 #RRGGBB',
       effect: '粒子效果：' + selectOptions('effect').join(' | '),
       terrain: '地表：' + selectOptions('terrain').join(' | '),
-      orb: '天际球体：' + selectOptions('orb').join(' | '),
+      orb: '天际球体：' + selectOptions('orb').join(' | ') + '（' + noOrbTypeNames() + ' 只能用 none）',
       data: '该天体类型的专属字段对象，键见下方说明'
     };
   }
@@ -279,6 +309,11 @@
     });
     lines.push('');
     lines.push('规则：type 只能取上面列出的 id；data 只填该类型的字段，其他键会被忽略。');
+    lines.push(
+      '另外：' +
+        noOrbTypeNames() +
+        ' 这类天体没有天际行星，orb 必须写 none，colorOrb 保持与 colorAccent 一致即可。'
+    );
     lines.push('示例：');
     const planetDef = typeDef('planet');
     const exampleData = {};
@@ -408,6 +443,8 @@
 
     Object.keys(fields).forEach((key) => {
       if (key === 'type' || key === 'data') return;
+      // A locked orb select stays at none even if the model wrote something else.
+      if (key === 'orb' && !typeAllowsOrb(field('type').value)) return;
       if (!(key in data)) return;
       const value = data[key];
       if (value === null || value === undefined || value === '') return;

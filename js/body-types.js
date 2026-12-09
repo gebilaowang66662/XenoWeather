@@ -113,6 +113,7 @@
       defaultEffect: 'corona',
       defaultTerrain: 'gas',
       defaultOrb: 'none',
+      allowOrb: false,
       fields: [
         { key: 'spectral', zh: '光谱型', en: 'Spectral type', ph: 'G2V', hint: 'O B A F G K M' },
         { key: 'tempK', zh: '表面温度', en: 'Surface temp', ph: '5772 K', hint: '有效温度' },
@@ -133,6 +134,7 @@
       defaultEffect: 'corona',
       defaultTerrain: 'gas',
       defaultOrb: 'none',
+      allowOrb: false,
       fields: [
         { key: 'spectral', zh: '光谱型', en: 'Spectral type', ph: 'M1III', hint: '巨星光谱' },
         { key: 'tempK', zh: '表面温度', en: 'Surface temp', ph: '3300 K', hint: '有效温度' },
@@ -152,6 +154,7 @@
       defaultEffect: 'none',
       defaultTerrain: 'gas',
       defaultOrb: 'none',
+      allowOrb: false,
       fields: [
         { key: 'mass', zh: '质量', en: 'Mass', ph: '0.6 M☉', hint: '太阳质量倍数' },
         { key: 'radius', zh: '半径', en: 'Radius', ph: '0.013 R☉', hint: '接近地球大小' },
@@ -171,6 +174,7 @@
       defaultEffect: 'none',
       defaultTerrain: 'gas',
       defaultOrb: 'none',
+      allowOrb: false,
       fields: [
         { key: 'mass', zh: '质量', en: 'Mass', ph: '1.4 M☉', hint: '太阳质量倍数' },
         { key: 'radius', zh: '半径', en: 'Radius', ph: '11 km', hint: '典型半径' },
@@ -190,6 +194,7 @@
       defaultEffect: 'none',
       defaultTerrain: 'gas',
       defaultOrb: 'none',
+      allowOrb: false,
       fields: [
         { key: 'spin', zh: '自转周期', en: 'Spin period', ph: '1.34 s', hint: '脉冲间隔' },
         { key: 'field', zh: '磁场强度', en: 'Magnetic field', ph: '1e12 G', hint: '偶极磁场' },
@@ -209,6 +214,7 @@
       defaultEffect: 'none',
       defaultTerrain: 'gas',
       defaultOrb: 'none',
+      allowOrb: false,
       fields: [
         { key: 'mass', zh: '质量', en: 'Mass', ph: '10 M☉', hint: '太阳质量倍数' },
         { key: 'rs', zh: '史瓦西半径', en: 'Schwarzschild radius', ph: '30 km', hint: '事件视界' },
@@ -229,6 +235,7 @@
       defaultEffect: 'corona',
       defaultTerrain: 'gas',
       defaultOrb: 'none',
+      allowOrb: false,
       fields: [
         { key: 'mass', zh: '中心黑洞质量', en: 'SMBH mass', ph: '1e9 M☉', hint: '太阳质量倍数' },
         { key: 'redshift', zh: '红移', en: 'Redshift', ph: '2.1', hint: 'z 值' },
@@ -248,6 +255,7 @@
       defaultEffect: 'clouds',
       defaultTerrain: 'gas',
       defaultOrb: 'none',
+      allowOrb: false,
       fields: [
         { key: 'kind', zh: '星云类型', en: 'Type', ph: '发射星云', hint: '发射 / 反射 / 暗 / 行星状' },
         { key: 'diameter', zh: '直径', en: 'Diameter', ph: '24 光年', hint: '视直径与距离推算' },

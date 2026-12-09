@@ -1,5 +1,12 @@
 # XenoWeather changelog
 
+## 1.10.54
+
+* Bodies that fill the sky (stars, white dwarfs, neutron stars, pulsars, black
+  holes, quasars, nebulae) no longer offer a sky orb: the AI prompt tells the
+  model to write orb: none, the editor locks the select, and pasted results are
+  corrected on import.
+
 ## 1.10.53
 
 * About: a 检查更新 button asks the GitHub release feed for the newest tag and
