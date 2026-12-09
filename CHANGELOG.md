@@ -1,5 +1,17 @@
 # XenoWeather changelog
 
+## 1.10.50
+
+* Charts: axis ticks use compact e-notation (`1.2e6`) and the gutter is
+  estimated from the real character width, so the curve keeps its original
+  left edge instead of sliding right.
+
+## 1.10.49
+
+* Charts: the temperature axis measures its widest label first, so scientific
+  ticks such as 1.2x10^6 get a wider gutter and stop running into the plot.
+  Both the panel curve and the 15-day sheet use the same routine.
+
 ## 1.10.48
 
 * Temperatures use two decimals in the hero and fall back to one when the value

@@ -376,6 +376,15 @@
     return { text, exponent: String(exponent) };
   }
 
+  // Axis ticks want something narrow: 1.2e6 reads fine at 11px and keeps the
+  // chart gutter close to its original width.
+  function axisTempLabel(value) {
+    if (!Number.isFinite(value) || Math.abs(value) < TEMP_SCI_THRESHOLD) {
+      return formatTemp(value, false);
+    }
+    const parts = tempParts(value, TEMP_SCI_DIGITS_TIGHT);
+    return `${parts.text}e${parts.exponent}`;
+  }
   function formatTemp(celsius, withSuffix) {
     const value = convertTemp(celsius);
     if (!Number.isFinite(value)) return '\u2014';
@@ -1928,7 +1937,6 @@
     if (!days.length) return '';
     const W = config.width || 620;
     const H = config.height || 176;
-    const padL = config.padL || 47;
     const padR = 14;
     const padT = config.padT || 19;
     const padB = config.padB || 27;
@@ -1940,6 +1948,17 @@
     const min = Math.min(...lows);
     const max = Math.max(...highs);
     const span = Math.max(1, max - min);
+    // The axis labels decide the gutter: scientific values such as 1.2x10^6 are
+    // wider than plain numbers, so measure the longest one first.
+    const axisValues = [0, 0.5, 1].map((ratio) => Math.round(max - ratio * span));
+    const axisLabels = axisValues.map((value) => axisTempLabel(value));
+    const widestLabel = axisLabels.reduce(
+      (longest, text) => Math.max(longest, text.length),
+      0
+    );
+    const padL =
+      config.padL ||
+      Math.max(47, Math.min(86, Math.round(widestLabel * fontSize * 0.52) + 10));
     const stepX = (W - padL - padR) / Math.max(1, days.length - 1);
     const x = (index) => padL + index * stepX;
     const y = (value) => padT + ((max - value) / span) * (H - padT - padB);
@@ -1965,19 +1984,16 @@
       'Z'
     ].join(' ');
 
-    const grid = [0, 0.5, 1]
-      .map((ratio) => {
-        const value = Math.round(max - ratio * span);
+    const grid = axisValues
+      .map((value, index) => {
         const lineY = y(value);
         return `
           <line x1="${padL}" y1="${lineY.toFixed(1)}" x2="${W - padR}" y2="${lineY.toFixed(
             1
           )}" stroke="rgba(255,255,255,.13)" stroke-width="1" stroke-dasharray="2 6"/>
-          <text x="0" y="${(lineY + fontSize * 0.3).toFixed(
+          <text x="${(padL - 8).toFixed(1)}" y="${(lineY + fontSize * 0.3).toFixed(
             1
-          )}" fill="rgba(255,248,239,.48)" font-size="${fontSize}" font-family="Segoe UI, sans-serif">${formatTemp(
-            value
-          )}</text>`;
+          )}" text-anchor="end" fill="rgba(255,248,239,.48)" font-size="${fontSize}" font-family="system-ui, 'Segoe UI', sans-serif">${axisLabels[index]}</text>`;
       })
       .join('');
 
@@ -1987,7 +2003,7 @@
         (index) =>
           `<text x="${x(index).toFixed(1)}" y="${
             H - 5
-          }" fill="rgba(255,248,239,.45)" font-size="${labelSize}" text-anchor="middle" font-family="Segoe UI, sans-serif">${shortDate(
+          }" fill="rgba(255,248,239,.45)" font-size="${labelSize}" text-anchor="middle" font-family="system-ui, 'Segoe UI', sans-serif">${shortDate(
             days[index].date
           )}</text>`
       )
