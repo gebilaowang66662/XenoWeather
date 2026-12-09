@@ -1,4 +1,4 @@
-/* XenoWeather — GPU scene backdrop.
+﻿/* XenoWeather — GPU scene backdrop.
 
  * The default scene is a stack of CSS gradients: a sky, a sun, and eleven
  * blurred, screen-blended cloud blobs. On a phone every station change forces
@@ -64,6 +64,7 @@
     'uniform vec3 uCloudHi;',
     'uniform vec3 uCloudLo;',
     'uniform int uBodyKind;',
+    'uniform int uBodyVariant;',
     'uniform vec3 uBodyAccent;',
     CLOUD_UNIFORMS,
     '',
@@ -138,8 +139,15 @@
     '',
     '  // --- body types: star / pulsar / black hole / nebula / comet ---',
     '  if (uBodyKind > 0) {',
-    '    vec2 bodyPixel = pixel - uSunPos * uRes;',
+    '    vec2 bodyCenter = uSunPos * uRes;',
     '    float bodyR = max(uSunRadius, min(uRes.x, uRes.y) * 0.16);',
+    '    // Galaxies and clusters get their own framing: the sun sits near the top',
+    '    // edge, so centring a large disc on it clips the shape on phones.',
+    '    if (uBodyKind >= 9 || uBodyKind == 8) {',
+    '      bodyCenter = vec2(uRes.x * 0.5, uRes.y * (uBodyKind == 8 ? 0.46 : 0.42));',
+    '      bodyR = min(uRes.x, uRes.y) * (uBodyKind == 8 ? 0.3 : 0.46);',
+    '    }',
+    '    vec2 bodyPixel = pixel - bodyCenter;',
     '    vec2 q = bodyPixel / bodyR;',
     '    float d = length(q);',
     '    float bodyAngle = atan(q.y, q.x);',
@@ -148,8 +156,8 @@
     '      float disc = smoothstep(1.03, 0.965, d);',
     '      float limb = pow(clamp(1.0 - d * 0.9, 0.0, 1.0), 0.5);',
     '      vec3 photosphere = mix(vec3(1.0, 0.48, 0.14), vec3(1.0, 0.97, 0.84), limb);',
-    '      float gran = bodyFbm(q * 5.0 + vec2(t * 0.02, 0.0));',
-    '      col = mix(col, photosphere * (0.95 + 0.25 * gran) * 1.15, disc);',
+    '      float gran = bodyFbm(q * 5.0 + vec2(t * 0.06, t * 0.02));',
+    '      col = mix(col, photosphere * (0.93 + 0.32 * gran) * 1.15, disc);',
     '      col += uBodyAccent * exp(-pow((d - 1.02) * 10.0, 2.0)) * 0.5;',
     '      float rays = 0.5 + 0.5 * sin(bodyAngle * 22.0 + t * 0.2);',
     '      col += uBodyAccent * pow(max(0.0, 1.0 - d * 0.45), 4.0) * 0.18 * rays * step(1.0, d);',
@@ -157,48 +165,264 @@
     '      float disc = smoothstep(1.05, 0.975, d);',
     '      float limb = pow(clamp(1.0 - d * 0.85, 0.0, 1.0), 0.45);',
     '      vec3 photosphere = mix(vec3(0.5, 0.04, 0.01), vec3(1.0, 0.55, 0.28), limb);',
-    '      float gran = bodyFbm(q * 3.2 + vec2(0.0, t * 0.015));',
-    '      col = mix(col, photosphere * (0.85 + 0.3 * gran) * 1.05, disc);',
+    '      float gran = bodyFbm(q * 3.2 + vec2(t * 0.03, t * 0.03));',
+    '      float pulse = 1.0 + 0.07 * sin(t * 0.35);',
+    '      col = mix(col, photosphere * (0.85 + 0.3 * gran) * 1.05 * pulse, disc);',
     '      col += vec3(1.0, 0.42, 0.12) * exp(-pow((d - 1.03) * 6.0, 2.0)) * 0.35;',
     '    } else if (uBodyKind == 3) {',
     '      float core = exp(-d * d * 6.0);',
     '      float spike = exp(-abs(q.x) * 90.0) * exp(-abs(q.y) * 1.6) + exp(-abs(q.y) * 90.0) * exp(-abs(q.x) * 1.6);',
     '      col += vec3(0.85, 0.93, 1.0) * core * 2.0;',
-    '      col += vec3(0.55, 0.75, 1.0) * spike * 0.32;',
+    '      float twinkle = 0.7 + 0.3 * sin(t * 1.3);',
+    '      col += vec3(0.55, 0.75, 1.0) * spike * 0.32 * twinkle;',
     '    } else if (uBodyKind == 4) {',
     '      float core = exp(-d * d * 14.0);',
-    '      float jet = exp(-abs(q.x) * 26.0) * smoothstep(0.15, 2.6, abs(q.y)) * (0.55 + 0.45 * sin(t * 3.2));',
-    '      col += vec3(0.78, 0.9, 1.0) * core * 2.4;',
-    '      col += vec3(0.42, 0.68, 1.0) * jet * 0.95;',
+    '      float beamAngle = t * 1.1;',
+    '      vec2 beamDir = vec2(cos(beamAngle), sin(beamAngle));',
+    '      float along = dot(q, beamDir);',
+    '      float across = abs(dot(q, vec2(-beamDir.y, beamDir.x)));',
+    '      float beam = exp(-across * across * 90.0) * smoothstep(0.05, 2.4, abs(along)) * exp(-abs(along) * 0.55);',
+    '      float jet = exp(-abs(q.x) * 26.0) * smoothstep(0.15, 2.6, abs(q.y));',
+    '      col += vec3(0.78, 0.9, 1.0) * core * (2.2 + 0.4 * sin(t * 2.4));',
+    '      col += vec3(0.55, 0.78, 1.0) * beam * (uBodyVariant == 1 ? 1.5 : 0.25);',
+    '      col += vec3(0.42, 0.68, 1.0) * jet * 0.45;',
     '      float pulse = exp(-pow((d - fract(t * 0.35) * 3.2) * 5.0, 2.0));',
     '      col += vec3(0.5, 0.72, 1.0) * pulse * 0.32;',
     '    } else if (uBodyKind == 5) {',
     '      vec2 disk = vec2(q.x, q.y / 0.24);',
     '      float ring = exp(-pow((length(disk) - 2.4) * 2.0, 2.0));',
-    '      float swirl = 0.55 + 0.45 * sin(bodyAngle * 3.0 + length(disk) * 5.0 - t * 0.9);',
+    '      float swirl = 0.55 + 0.45 * sin(bodyAngle * 3.0 + length(disk) * 5.0 - t * 1.6);',
+    '      float arcs = exp(-pow((length(disk) - 1.75) * 9.0, 2.0)) * (0.5 + 0.5 * sin(bodyAngle * 5.0 - t * 2.2));',
+    '      col += vec3(1.0, 0.78, 0.5) * arcs * 0.35;',
     '      vec3 diskCol = mix(vec3(1.0, 0.36, 0.06), vec3(1.0, 0.92, 0.7), swirl);',
     '      col += diskCol * ring * (0.35 + 0.85 * swirl);',
     '      col += vec3(1.0, 0.76, 0.4) * exp(-pow((d - 1.03) * 8.0, 2.0)) * 0.85;',
     '      col *= smoothstep(0.97, 1.04, d);',
     '    } else if (uBodyKind == 6) {',
     '      float core = exp(-d * d * 40.0);',
-    '      float jet = exp(-abs(q.x) * 14.0) * smoothstep(0.3, 4.0, abs(q.y));',
+    '      float jet = exp(-abs(q.x) * 14.0) * smoothstep(0.3, 4.0, abs(q.y)) * (0.8 + 0.2 * sin(t * 0.9));',
     '      float ring = exp(-pow((length(vec2(q.x, q.y / 0.3)) - 1.7) * 3.0, 2.0));',
     '      col += vec3(0.95, 0.88, 1.0) * core * 2.6;',
     '      col += vec3(0.6, 0.45, 1.0) * jet * 0.7;',
     '      col += vec3(0.85, 0.55, 1.0) * ring * 0.55;',
     '    } else if (uBodyKind == 7) {',
     '      float cloud = bodyFbm(p * 3.4 + vec2(t * 0.012, -t * 0.008));',
-    '      float mask = smoothstep(0.42, 0.95, cloud) * (0.35 + 0.65 * (1.0 - p.y));',
-    '      col += mix(uBodyAccent * 0.8, vec3(0.42, 0.16, 0.62), cloud) * mask * 0.75;',
+    '      // The mask used to sit above the fbm range on some GPUs, zeroing the nebula.',
+    '      float mask = clamp((cloud - 0.26) * 1.9, 0.0, 1.0) * (0.45 + 0.55 * (1.0 - p.y));',
+    '      vec3 gasA = uBodyAccent * 0.9;',
+    '      vec3 gasB = vec3(0.52, 0.2, 0.72);',
+    '      float gain = 1.05;',
+    '      if (uBodyVariant == 1) {',
+    '        gain = 0.42;',
+    '        gasA = uBodyAccent * 0.22;',
+    '        gasB = vec3(0.04, 0.03, 0.06);',
+    '      } else if (uBodyVariant == 2) {',
+    '        gain = 1.55;',
+    '        gasA = vec3(1.0, 0.38, 0.46);',
+    '        gasB = vec3(0.92, 0.2, 0.55);',
+    '      } else if (uBodyVariant == 3) {',
+    '        gain = 1.1;',
+    '        gasA = vec3(0.45, 0.66, 1.0);',
+    '        gasB = vec3(0.24, 0.4, 0.92);',
+    '      } else if (uBodyVariant == 4) {',
+    '        gain = 1.35;',
+    '        gasA = vec3(0.36, 1.0, 0.82);',
+    '        gasB = vec3(0.18, 0.78, 0.9);',
+    '      }',
+    '      col += mix(gasA, gasB, cloud) * mask * gain;',
+    '      col += gasA * (0.10 + 0.16 * (1.0 - p.y)) * gain;',
     '    } else if (uBodyKind == 8) {',
     '      vec2 dir = normalize(vec2(0.82, 0.57));',
     '      float along = dot(q, dir);',
     '      float side = abs(dot(q, vec2(-dir.y, dir.x)));',
-    '      float tail = exp(-side * side * 34.0) * smoothstep(0.1, 3.2, along) * exp(-along * 0.42);',
+    '      float flow = 0.75 + 0.25 * sin(along * 6.0 - t * 2.6);',
+    '      float tail = exp(-side * side * 34.0) * smoothstep(0.1, 3.2, along) * exp(-along * 0.42) * flow;',
     '      float core = exp(-d * d * 22.0);',
-    '      col += vec3(0.72, 0.92, 1.0) * core * 1.9;',
-    '      col += vec3(0.5, 0.85, 1.0) * tail * 0.8;',
+    '      col += vec3(0.72, 0.92, 1.0) * core * 2.8;',
+    '      col += vec3(0.5, 0.85, 1.0) * tail * 1.15;',
+    '    } else if (uBodyKind == 9) {',
+    '      float r = max(length(q), 0.0001);',
+    '      float ang = atan(q.y, q.x);',
+    '      float wave = ang * 2.0 + log(r) * 5.2 - t * 0.22;',
+    '      float spiral = pow(0.5 + 0.5 * sin(wave), 2.8);',
+    '      float disc = smoothstep(1.05, 0.18, r);',
+    '      float bulge = exp(-r * r * 9.0);',
+    '      vec3 armCol = mix(vec3(0.42, 0.5, 0.95), vec3(1.0, 0.88, 0.62), spiral);',
+    '      col += armCol * disc * (0.10 + 0.90 * spiral) * 0.42;',
+    '      col += vec3(1.0, 0.94, 0.78) * bulge * 0.72;',
+    '      col += uBodyAccent * exp(-r * 2.2) * 0.14;',
+    '    } else if (uBodyKind == 10) {',
+    '      // Squashed along one axis and tilted, so an elliptical reads as an',
+    '      // ellipse instead of a circular glow.',
+    '      float twist = t * 0.05;',
+    '      float ct = cos(twist);',
+    '      float st = sin(twist);',
+    '      vec2 e0 = vec2(q.x * 0.8776 + q.y * 0.4794, -q.x * 0.4794 + q.y * 0.8776);',
+    '      vec2 e = vec2(e0.x * ct - e0.y * st, e0.x * st + e0.y * ct);',
+    '      float r = length(vec2(e.x, e.y / 0.56));',
+    '      float glow = exp(-r * 1.7);',
+    '      float core = exp(-r * r * 4.5);',
+    '      col += vec3(1.0, 0.92, 0.76) * glow * 0.55;',
+    '      col += vec3(1.0, 0.86, 0.6) * core * 0.95;',
+    '      col += uBodyAccent * exp(-r * 3.0) * 0.12;',
+    '    } else if (uBodyKind == 11) {',
+    '      // Irregular: clumpy, no symmetry, a couple of bright knots.',
+    '      float blob = bodyFbm(q * 2.6 + vec2(t * 0.01, -t * 0.006));',
+    '      float mask = smoothstep(0.26, 0.76, blob) * smoothstep(1.25, 0.12, length(q));',
+    '      col += mix(vec3(0.45, 0.62, 1.0), vec3(1.0, 0.88, 0.66), blob) * mask * 1.15;',
+    '      vec2 knotA = q - vec2(-0.34, 0.2);',
+    '      vec2 knotB = q - vec2(0.42, -0.28);',
+    '      col += vec3(0.95, 0.97, 1.0) * exp(-dot(knotA, knotA) * 11.0) * 0.7;',
+    '      col += vec3(1.0, 0.86, 0.62) * exp(-dot(knotB, knotB) * 16.0) * 0.55;',
+    '    } else if (uBodyKind == 13) {',
+    '      // Interacting: a bright primary, a smaller companion and a faint bridge.',
+    '      vec2 b = q - vec2(0.86, 0.42);',
+    '      float primary = exp(-dot(q, q) * 5.0);',
+    '      float inner = exp(-dot(q, q) * 26.0);',
+    '      float companion = exp(-dot(b, b) * 13.0) * 1.15;',
+    '      float line = q.y - 0.26 - q.x * 0.44;',
+    '      float bridge = exp(-line * line * 60.0) * exp(-length(q) * 1.8) * 0.6;',
+    '      col += vec3(1.0, 0.9, 0.72) * (primary * 0.5 + inner * 0.9);',
+    '      col += vec3(0.78, 0.87, 1.0) * companion;',
+    '      col += uBodyAccent * bridge * 0.55;',
+    '    } else if (uBodyKind == 12) {',
+    '      // Cluster: a few dozen point galaxies, jittered so it never looks',
+    '      // like a regular grid.',
+    '      // Cluster: member galaxies drift around the centre and twinkle.',
+    '      float spin = t * 0.03;',
+    '      float cs = cos(spin);',
+    '      float sn = sin(spin);',
+    '      vec2 qs = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);',
+    '      float spread = uBodyVariant == 1 ? 4.6 : 6.0;',
+    '      vec2 grid = qs * spread;',
+    '      vec2 cell = floor(grid);',
+    '      float h = bodyHash(cell);',
+    '      float h2 = bodyHash(cell + vec2(31.7, 17.3));',
+    '      vec2 jitter = vec2(h, h2) * 0.5;',
+    '      float point = smoothstep(0.55, 0.0, length(fract(grid) - 0.5 - jitter * 0.5 + 0.25));',
+    '      point *= 0.7 + 0.3 * sin(t * 1.6 + h * 6.283);',
+    '      float halo = smoothstep(1.35, 0.08, length(q));',
+    '      vec3 tint = mix(vec3(0.85, 0.9, 1.0), vec3(1.0, 0.86, 0.62), h);',
+    '      col += tint * point * halo * step(0.14, h) * 7.5;',
+    '      // Intracluster gas: a soft glow that pulses.',
+    '      // Superclusters glow warmer and wider than a single cluster.',
+    '      vec3 gasCol = uBodyVariant == 1 ? vec3(0.95, 0.72, 0.55) : vec3(0.55, 0.62, 1.0);',
+    '      float gasR = uBodyVariant == 1 ? 0.85 : 1.0;',
+    '      col += gasCol * exp(-length(q) * gasR) * (0.3 + 0.08 * sin(t * 0.8));',
+    '    } else if (uBodyKind == 14) {',
+    '      // Remnant: variant 0 is a supernova shell, 1 a planetary nebula.',
+    '      float r = length(q);',
+    '      float breathe = 0.05 * sin(t * 0.5);',
+    '      float expand = 0.04 * fract(t * 0.03);',
+    '      float shellR = (uBodyVariant == 1 ? 0.5 : 0.74) + breathe + expand;',
+    '      float thick = (uBodyVariant == 1 ? 11.0 : 6.5);',
+    '      float shell = exp(-pow((r - shellR) * thick, 2.0));',
+    '      float fil = 0.55 + 0.45 * bodyFbm(q * 4.0 + vec2(t * 0.03, -t * 0.02));',
+    '      float inner = smoothstep(shellR * 0.85, 0.0, r) * (uBodyVariant == 1 ? 0.7 : 0.32);',
+    '      col += vec3(0.42, 0.78, 1.0) * shell * fil * 1.5;',
+    '      col += vec3(0.85, 0.95, 1.0) * inner * 0.6;',
+    '      col += vec3(1.0, 0.78, 0.5) * exp(-r * r * 34.0) * 1.1;',
+    '      if (uBodyVariant == 1) {',
+    '        float ring2 = exp(-pow((r - 0.3) * 16.0, 2.0));',
+    '        col += vec3(0.6, 1.0, 0.85) * ring2 * 0.6 * (0.7 + 0.3 * sin(t * 1.4));',
+    '      }',
+    '    } else if (uBodyKind == 15) {',
+    '      // Transient: 0 supernova, 1 gamma-ray burst, 2 fast radio burst.',
+    '      float flick = 0.6 + 0.4 * sin(t * 3.0) * sin(t * 0.7);',
+    '      col += vec3(0.85, 0.9, 1.0) * exp(-d * 3.5) * 0.18 * (0.5 + 0.5 * sin(t * 1.1));',
+    '      col += vec3(1.0, 0.96, 0.9) * exp(-d * d * 60.0) * 2.4 * flick;',
+    '      if (uBodyVariant == 1) {',
+    '        float jet = exp(-abs(q.x) * 60.0) * smoothstep(0.1, 2.6, abs(q.y));',
+    '        col += vec3(0.85, 0.9, 1.0) * jet * 1.3;',
+    '        col += vec3(0.6, 0.7, 1.0) * exp(-d * 2.2) * 0.3;',
+    '      } else if (uBodyVariant == 2) {',
+    '        float rr = fract(t * 0.4) * 1.6;',
+    '        float ring = exp(-pow((d - rr) * 12.0, 2.0)) * max(0.0, 1.0 - rr / 1.6);',
+    '        col += vec3(0.7, 0.85, 1.0) * ring * 1.5;',
+    '      } else {',
+    '        float ray = exp(-abs(q.y) * 42.0) * exp(-abs(q.x) * 1.2) + exp(-abs(q.x) * 42.0) * exp(-abs(q.y) * 1.2);',
+    '        col += vec3(0.8, 0.85, 1.0) * ray * 0.8;',
+    '        col += uBodyAccent * exp(-d * 1.6) * 0.5;',
+    '      }',
+    '    } else if (uBodyKind == 16) {',
+    '      // Large-scale structure: filaments that drift slowly.',
+    '      float zoom = uBodyVariant == 0 ? 3.6 : 2.2;',
+    '      float w = bodyFbm(q * zoom + vec2(t * 0.02, -t * 0.012));',
+    '      float fil = smoothstep(0.3, 0.66, w);',
+    '      float mask = smoothstep(1.45, 0.05, length(q));',
+    '      if (uBodyVariant == 1) {',
+    '        fil = 0.4 + 0.6 * fil;',
+    '        mask = mask * (0.7 + 0.3 * exp(-length(q) * 1.2));',
+    '      }',
+    '      col += mix(vec3(0.3, 0.45, 1.0), vec3(1.0, 0.72, 0.45), w) * fil * mask * 2.2;',
+    '      vec2 nodeGrid = q * 5.0 + vec2(t * 0.02, 0.0);',
+    '      float nh = bodyHash(floor(nodeGrid));',
+    '      float node = smoothstep(0.4, 0.0, length(fract(nodeGrid) - 0.5)) * step(0.6, nh);',
+    '      node *= 0.4 + 0.6 * sin(t * 0.9 + nh * 6.283);',
+    '      col += vec3(0.9, 0.85, 1.0) * node * 1.1;',
+    '      col += vec3(0.45, 0.55, 1.0) * exp(-length(q) * 1.2) * 0.2;',
+    '    } else if (uBodyKind == 17) {',
+    '      // Brown dwarf: 0 class L, 1 class T, 2 class Y.',
+    '      float disc = smoothstep(1.03, 0.96, d);',
+    '      float limb = pow(clamp(1.0 - d * 0.9, 0.0, 1.0), 0.6);',
+    '      vec3 warm = uBodyVariant == 0 ? vec3(1.0, 0.55, 0.3) : (uBodyVariant == 1 ? vec3(0.86, 0.28, 0.22) : vec3(0.58, 0.2, 0.44));',
+    '      vec3 deep = uBodyVariant == 0 ? vec3(0.5, 0.15, 0.06) : (uBodyVariant == 1 ? vec3(0.3, 0.06, 0.06) : vec3(0.18, 0.05, 0.15));',
+    '      vec3 surf = mix(deep, warm, limb);',
+    '      float bands = 0.78 + 0.22 * sin(q.y * (9.0 + float(uBodyVariant) * 2.0) + t * 0.12);',
+    '      col = mix(col, surf * bands, disc * 0.95);',
+    '      vec2 spot = q - vec2(cos(t * 0.25) * 0.35, 0.22);',
+    '      col -= warm * 0.35 * exp(-dot(spot, spot) * 26.0) * disc;',
+    '      col += warm * exp(-pow((d - 1.02) * 12.0, 2.0)) * (0.35 + 0.1 * sin(t * 0.6));',
+    '    } else if (uBodyKind == 18) {',
+    '      // Multiple star: 0 binary, 1 triple, 2 quadruple, slowly orbiting.',
+    '      float orbit = t * 0.35;',
+    '      vec2 p1 = vec2(cos(orbit) * 0.42, sin(orbit) * 0.18);',
+    '      vec2 p2 = vec2(cos(orbit + 3.14159) * 0.42, sin(orbit + 3.14159) * 0.18);',
+    '      vec2 d1 = q - p1;',
+    '      vec2 d2 = q - p2;',
+    '      col += vec3(1.0, 0.93, 0.78) * exp(-dot(d1, d1) * 34.0) * 2.4;',
+    '      col += vec3(0.8, 0.88, 1.0) * exp(-dot(d2, d2) * 52.0) * 1.8;',
+    '      if (uBodyVariant >= 1) {',
+    '        vec2 d3 = q - vec2(0.0, 0.56);',
+    '        col += vec3(1.0, 0.8, 0.6) * exp(-dot(d3, d3) * 70.0) * 1.5;',
+    '      }',
+    '      if (uBodyVariant >= 2) {',
+    '        vec2 d4 = q - vec2(0.0, -0.56);',
+    '        col += vec3(0.85, 0.9, 1.0) * exp(-dot(d4, d4) * 80.0) * 1.2;',
+    '      }',
+    '      float trail = exp(-pow((length(q) - 0.44) * 22.0, 2.0));',
+    '      col += vec3(0.7, 0.8, 1.0) * trail * 0.18 * (0.6 + 0.4 * sin(orbit * 2.0));',
+    '      col += uBodyAccent * (exp(-dot(d1, d1) * 2.4) + exp(-dot(d2, d2) * 2.4)) * 0.24;',
+    '    } else if (uBodyKind == 19) {',
+    '      // Variable star: each class pulses at its own pace.',
+    '      // 0 cepheid: smooth sine, 1 RR Lyrae: fast sine, 2 Mira: slow sawtooth,',
+    '      ',
+    '      // 3 eclipsing: flat with a sharp dip, 4 flare: flat with spikes.',
+    '      float phase = t;',
+    '      float pulse = 0.5 + 0.5 * sin(phase);',
+    '      if (uBodyVariant == 1) {',
+    '        pulse = 0.5 + 0.5 * sin(phase * 3.4);',
+    '      } else if (uBodyVariant == 2) {',
+    '        pulse = fract(phase * 0.16);',
+    '      } else if (uBodyVariant == 3) {',
+    '        pulse = 1.0 - 0.75 * pow(max(0.0, sin(phase * 1.2)), 24.0);',
+    '      } else if (uBodyVariant == 4) {',
+    '        pulse = 0.25 + 0.75 * pow(max(0.0, sin(phase * 2.2)), 10.0);',
+    '      }',
+    '      float swell = 1.0 + 0.09 * (pulse - 0.5);',
+    '      float disc = smoothstep(swell, 0.9, d);',
+    '      float limb = pow(clamp(1.0 - d * 0.85, 0.0, 1.0), 0.5);',
+    '      vec3 surf = mix(vec3(0.9, 0.45, 0.2), vec3(1.0, 0.92, 0.8), limb);',
+    '      col += surf * disc * (0.2 + 0.55 * pulse);',
+    '      col += uBodyAccent * exp(-pow((d - 1.05) * 7.0, 2.0)) * 0.3 * pulse;',
+    '      // Light echoes rippling outwards on every pulse.',
+    '      float rippleR = 1.05 + 0.5 * fract(phase * 0.35);',
+    '      float ripple = exp(-pow((d - rippleR) * 12.0, 2.0)) * (1.0 - fract(phase * 0.35));',
+    '      col += uBodyAccent * ripple * 0.35;',
+    '      if (uBodyVariant == 4) {',
+    '        float flare = pow(max(0.0, sin(t * 2.2)), 8.0);',
+    '        col += vec3(1.0, 0.95, 0.85) * exp(-d * d * 8.0) * flare * 1.2;',
+    '      }',
     '    }',
     '  }',
     '',
@@ -399,6 +623,7 @@
         'uSunGlow',
         'uSunOpacity',
         'uBodyKind',
+        'uBodyVariant',
         'uBodyAccent',
         'uCloudHi',
         'uCloudLo',
@@ -592,6 +817,9 @@
       gl.uniform3fv(uniforms.uSunGlow, state.sunGlow);
       gl.uniform1f(uniforms.uSunOpacity, state.sunOpacity);
       gl.uniform1i(uniforms.uBodyKind, state.bodyKind);
+      if (uniforms.uBodyVariant) {
+        gl.uniform1i(uniforms.uBodyVariant, state.bodyVariant || 0);
+      }
       gl.uniform3fv(uniforms.uBodyAccent, state.bodyAccent);
       gl.uniform3fv(uniforms.uCloudHi, state.cloudHi);
       gl.uniform3fv(uniforms.uCloudLo, state.cloudLo);
@@ -782,7 +1010,7 @@
           start();
         }
       },
-      setBodyType(type) {
+      setBodyType(type, variant) {
         const kinds = {
           star: 1,
           redgiant: 2,
@@ -792,16 +1020,109 @@
           blackhole: 5,
           quasar: 6,
           nebula: 7,
-          comet: 8
+          comet: 8,
+          galaxy: 9,
+          remnant: 14,
+          transient: 15,
+          structure: 16,
+          browndwarf: 17,
+          multistar: 18,
+          variable: 19
         };
-        const next = kinds[type] || 0;
-        if (next === state.bodyKind) return;
+        let next = kinds[type] || 0;
+        const prevVariant = state.bodyVariant || 0;
+        const shape = String(variant || '').toLowerCase();
+        // The variant index lets one shader branch render several looks
+        // (L/T/Y brown dwarfs, 2/3/4-star systems, and so on).
+        if (type === 'browndwarf') {
+          state.bodyVariant = /^y$/i.test(shape) ? 2 : /^t$/i.test(shape) ? 1 : 0;
+        } else if (type === 'multistar') {
+          state.bodyVariant = /quad|四/.test(shape) ? 2 : /tri|三/.test(shape) ? 1 : 0;
+        } else if (type === 'transient') {
+          state.bodyVariant = /grb|伽马/.test(shape) ? 1 : /frb|射电/.test(shape) ? 2 : 0;
+        } else if (type === 'remnant') {
+          state.bodyVariant = /planet|行星/.test(shape) ? 1 : 0;
+        } else if (type === 'structure') {
+          state.bodyVariant = /halo|晕/.test(shape) ? 1 : /ism|介质/.test(shape) ? 0 : 2;
+        } else if (type === 'nebula') {
+          state.bodyVariant = /^dark|暗/.test(shape) ? 1
+            : /^hii|电离/.test(shape) ? 2
+            : /reflect|反射/.test(shape) ? 3
+            : /planet|行星/.test(shape) ? 4
+            : 0;
+        } else if (type === 'pulsar') {
+          state.bodyVariant = 1;
+        } else if (type === 'variable') {
+          state.bodyVariant = /rr/.test(shape) ? 1 : /mira|米拉/.test(shape) ? 2 : /eclips|食/.test(shape) ? 3 : /flare|耀/.test(shape) ? 4 : 0;
+        } else {
+          state.bodyVariant = 0;
+        }
+
+        if (type === 'cluster') {
+          state.bodyVariant = /super/.test(shape) ? 1 : 0;
+        }
+        if (type === 'galaxy') {
+          if (/ellip|椭圆/.test(shape)) next = 10;
+          else if (/interact|交互/.test(shape)) next = 13;
+          else if (/irreg|不规则/.test(shape)) next = 11;
+          else next = 9;
+        }
+        if (next === state.bodyKind) {
+          // Same shader branch, different variant (nebula class, L/T/Y, 2/3/4
+          // stars): the uniform changed, so the frame has to be redrawn.
+          if ((state.bodyVariant || 0) !== prevVariant) render();
+          return;
+        }
         state.bodyKind = next;
         render();
       },
       resize,
+      // Diagnostics: draw one frame and read it back, so tooling can tell
+      // whether the shader actually painted something (screenshots lie on
+      // some WebViews). Returns the average colour of the centre square.
+      sample() {
+        if (!program || lost) return null;
+        try {
+          render();
+          const w = gl.drawingBufferWidth;
+          const h = gl.drawingBufferHeight;
+          const px = new Uint8Array(w * h * 4);
+          gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          let r = 0;
+          let g = 0;
+          let b = 0;
+          let n = 0;
+          const x0 = Math.floor(w * 0.25);
+          const x1 = Math.floor(w * 0.75);
+          const y0 = Math.floor(h * 0.25);
+          const y1 = Math.floor(h * 0.75);
+          for (let y = y0; y < y1; y += 4) {
+            for (let x = x0; x < x1; x += 4) {
+              const i = (y * w + x) * 4;
+              r += px[i];
+              g += px[i + 1];
+              b += px[i + 2];
+              n += 1;
+            }
+          }
+          if (!n) return null;
+          return {
+            r: Math.round(r / n),
+            g: Math.round(g / n),
+            b: Math.round(b / n),
+            kind: state.bodyKind,
+            variant: state.bodyVariant || 0
+          };
+        } catch (error) {
+          return { error: String((error && error.message) || error) };
+        }
+      },
       inspect() {
         return {
+          bodyKind: state.bodyKind,
+          hasVariantUniform: Boolean(uniforms.uBodyVariant),
+          hasKindUniform: Boolean(uniforms.uBodyKind),
+          bodyVariant: state.bodyVariant || 0,
           theme,
           clouds: cloudGeometry.length,
           canvas: canvas.width + 'x' + canvas.height,

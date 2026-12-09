@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    XenoWeather — a fictional solar-system weather experience
    ========================================================= */
 
@@ -1262,7 +1262,9 @@ body[data-id="mars"] .lava {
 
 .station-nav {
   display: flex;
+  justify-content: flex-start;
   align-items: center;
+  min-width: 0;
   margin-top: 19px;
   gap: 7px;
 }
@@ -1270,8 +1272,42 @@ body[data-id="mars"] .lava {
 .dots {
   display: flex;
   align-items: center;
+  /* With 20+ stations this row used to run off the screen; let it scroll
+     sideways instead of pushing the arrows out of the layout. */
+  flex: 0 1 auto;
+  max-width: none;
+  min-width: 0;
   margin: 0 4px;
   gap: 5px;
+  padding: 3px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  /* Horizontal drags scrub the stations instead of scrolling the strip. */
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.dots.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+}
+
+.dots.is-dragging .dot {
+  cursor: grabbing;
+}
+
+.dots::-webkit-scrollbar {
+  display: none;
+}
+
+.dot {
+  flex: 0 0 auto;
+  scroll-snap-align: center;
 }
 
 .dot {
@@ -3304,13 +3340,14 @@ html.kb-open .modal[open] {
 }
 
 #station-editor-dialog .editor-actions {
+  /* Flush with the panel edge and fully opaque: scrolled fields used to
+     show through beneath it. */
   position: sticky;
   bottom: 0;
   z-index: 5;
-  margin: 6px -23px -23px;
-  padding: 12px 23px calc(12px + env(safe-area-inset-bottom));
-  background: rgb(21, 15, 11);
-  box-shadow: 0 -26px 26px -18px rgb(21, 15, 11);
+  margin: 6px -23px 0;
+  padding: 12px 23px calc(14px + env(safe-area-inset-bottom));
+  background: rgb(18, 13, 10);
 }
 /* Cover the panel padding strip above a sticky block so scrolled cards never
    peek out over it. */
@@ -3577,4 +3614,255 @@ html.kb-open .modal[open] {
 .about-update__status .text-link {
   margin-left: 4px;
   font-size: 11px;
+}
+
+/* Per-type idle motion for the CSS-only bodies (planets, moons, asteroids and
+   the station never reach the WebGL body pass). */
+@keyframes xenoOrbTumble {
+  0%   { transform: rotate(-9deg) translate3d(0, 0, 0) scale(1); }
+  50%  { transform: rotate(6deg) translate3d(-2vmax, 2vmax, 0) scale(1.03); }
+  100% { transform: rotate(-9deg) translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes xenoOrbDrift {
+  0%   { transform: rotate(-9deg) translate3d(0, 0, 0) scale(1); }
+  25%  { transform: rotate(-6deg) translate3d(2.4vmax, -1.2vmax, 0) scale(1.01); }
+  50%  { transform: rotate(-3deg) translate3d(0, -2.4vmax, 0) scale(1.02); }
+  75%  { transform: rotate(-6deg) translate3d(-2.4vmax, -1.2vmax, 0) scale(1.01); }
+  100% { transform: rotate(-9deg) translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes xenoOrbBreathe {
+  0%, 100% { transform: rotate(-9deg) scale(1); }
+  50%      { transform: rotate(-7deg) scale(1.04); }
+}
+
+@keyframes xenoOrbTilt {
+  0%, 100% { transform: rotate(-9deg); }
+  50%      { transform: rotate(-6.4deg); }
+}
+
+body[data-body-type='asteroid'] .orb {
+  animation: xenoOrbTumble 11s ease-in-out infinite;
+}
+
+body[data-body-type='moon'] .orb {
+  animation: xenoOrbDrift 26s linear infinite;
+}
+
+body[data-body-type='dwarf'] .orb {
+  animation: xenoOrbBreathe 18s ease-in-out infinite;
+}
+
+body[data-body-type='station'] .orb {
+  animation: xenoOrbTilt 22s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-body-type] .orb {
+    animation: none !important;
+  }
+}
+/* ------------------------------------------------------------------
+   Station editor: keep the panel clear of the notification bar, and give
+   the body / type selects a proper shape.
+   ------------------------------------------------------------------ */
+#station-editor-dialog[open] {
+  align-items: start;
+  /* Leave room for the notification bar and the gesture bar; the panel is
+     sized from the same numbers so the save row never falls off-screen. */
+  padding-top: calc(var(--safe-top, 0px) + 12px);
+  padding-bottom: calc(14px + env(safe-area-inset-bottom));
+}
+
+#station-editor-dialog .modal__panel {
+  max-height: calc(100svh - var(--safe-top, 0px) - 44px);
+}
+
+#station-editor-dialog .modal__panel {
+  padding-bottom: 0;
+}
+/* The sticky action row overlaps the end of the scroll, so the last field
+   needs real scrollable room, not just panel padding. */
+#station-editor-dialog #editor-type-fields {
+  padding-bottom: 78px;
+}
+#station-editor-dialog select {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 34px 10px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.05);
+  background-image: linear-gradient(45deg, transparent 50%, rgba(255, 248, 239, 0.72) 50%),
+    linear-gradient(135deg, rgba(255, 248, 239, 0.72) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  color: var(--text, #f7f1e8);
+  font: inherit;
+  font-size: 0.92rem;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#station-editor-dialog select:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+#station-editor-dialog select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+#station-editor-dialog select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#station-editor-dialog select option {
+  background: #14100c;
+  color: #f7f1e8;
+}
+
+/* CSS-only bodies (dwarf / moon / asteroid / station) always show their sky
+   body, otherwise the idle motion has nothing to animate. */
+body[data-body-type='dwarf'][data-orb='none'] .orb,
+body[data-body-type='moon'][data-orb='none'] .orb,
+body[data-body-type='asteroid'][data-orb='none'] .orb,
+body[data-body-type='station'][data-orb='none'] .orb {
+  /* The default orb sits at top:-17vmax / right:-20vmax, i.e. off-screen.
+     These types need a body the user can actually see. */
+  width: 30vmax;
+  opacity: 0.55;
+  top: 13vh;
+  right: 7vw;
+  left: auto;
+}
+/* ------------------------------------------------------------------
+   星系团 / 超星系团: a static star tile. Four live gradients across a
+   full-screen element repainted every frame and made the whole page flicker,
+   so the field is painted once into a PNG and simply repeated.
+   ------------------------------------------------------------------ */
+body[data-body-type='cluster'] .orb {
+  top: 6vh;
+  right: auto;
+  left: 50%;
+  width: 78vmax;
+  height: 78vmax;
+  margin-left: -39vmax;
+  opacity: 1;
+  border-radius: 50%;
+  background: none;
+  box-shadow:
+    inset 0 0 20vmax rgba(96, 120, 255, 0.26),
+    0 0 12vmax rgba(110, 140, 255, 0.22);
+  animation: none;
+  transform: none;
+}
+
+body[data-body-type='cluster'] .orb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  /* Two offset copies of one tile: the eye stops reading a lattice. */
+  background-image: url("../assets/stars/cluster-tile.png"),
+    url("../assets/stars/cluster-tile.png");
+  background-size: 512px 512px, 512px 512px;
+  background-position: 0 0, 213px 149px;
+  background-repeat: repeat, repeat;
+  -webkit-mask-image: radial-gradient(circle, #000 34%, rgba(0, 0, 0, 0.5) 58%, transparent 72%);
+  mask-image: radial-gradient(circle, #000 34%, rgba(0, 0, 0, 0.5) 58%, transparent 72%);
+  pointer-events: none;
+}
+
+/* A subset of members twinkles: only opacity animates, and only on this thin
+   overlay, so the compositor handles it without repainting the page. */
+@keyframes clusterTwinkle {
+  0%   { opacity: 0.15; }
+  35%  { opacity: 0.95; }
+  60%  { opacity: 0.35; }
+  100% { opacity: 0.15; }
+}
+
+body[data-body-type='cluster'] .orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background-image: url("../assets/stars/cluster-twinkle.png");
+  background-size: 256px 256px;
+  background-repeat: repeat;
+  -webkit-mask-image: radial-gradient(circle, #000 32%, rgba(0, 0, 0, 0.45) 56%, transparent 72%);
+  mask-image: radial-gradient(circle, #000 32%, rgba(0, 0, 0, 0.45) 56%, transparent 72%);
+  /* Animating opacity on a full-screen masked layer still repaints on this
+     device and flickers the page, so the twinkle layer is static. */
+  will-change: auto;
+  animation: none;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+body[data-body-type='cluster'][data-body-variant='supercluster'] .orb::after,
+body[data-body-type='cluster'][data-body-variant='super'] .orb::after {
+  background-image: url("../assets/stars/super-twinkle.png");
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-body-type='cluster'] .orb::after {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+/* 超星系团: bigger and much denser, with a warm gas glow. */
+body[data-body-type='cluster'][data-body-variant='supercluster'] .orb,
+body[data-body-type='cluster'][data-body-variant='super'] .orb {
+  width: 96vmax;
+  height: 96vmax;
+  margin-left: -48vmax;
+  box-shadow:
+    inset 0 0 26vmax rgba(255, 176, 120, 0.24),
+    0 0 14vmax rgba(255, 186, 130, 0.24);
+}
+
+body[data-body-type='cluster'][data-body-variant='supercluster'] .orb::before,
+body[data-body-type='cluster'][data-body-variant='super'] .orb::before {
+  background-image: url("../assets/stars/super-tile.png"), url("../assets/stars/super-tile.png");
+  background-size: 512px 512px, 512px 512px;
+  background-position: 0 0, 197px 131px;
+  background-repeat: repeat, repeat;
+  -webkit-mask-image: radial-gradient(circle, #000 26%, rgba(0, 0, 0, 0.6) 54%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 26%, rgba(0, 0, 0, 0.6) 54%, transparent 70%);
+}
+
+/* ------------------------------------------------------------------
+   Editor + keyboard: the panel used to extend below the visual viewport once
+   the keyboard opened, pushing the save row off the bottom of the screen.
+   ------------------------------------------------------------------ */
+html.kb-open #station-editor-dialog[open] {
+  padding-top: calc(var(--safe-top, 0px) + 4px);
+  padding-bottom: 0;
+}
+
+html.kb-open #station-editor-dialog .modal__panel {
+  max-height: calc(var(--vvh, 100svh) - var(--safe-top, 0px) - 14px);
+}
+
+
+
+/* 星系团 members were too dim to read as stars: lift the field itself. The
+   tiles now carry a soft glow, and a static filter adds the rest. No animation,
+   so nothing repaints per frame. */
+body[data-body-type='cluster'] .orb::before {
+  filter: brightness(1.45) contrast(1.06);
+}
+
+body[data-body-type='cluster'][data-body-variant='supercluster'] .orb::before,
+body[data-body-type='cluster'][data-body-variant='super'] .orb::before {
+  filter: brightness(1.4) contrast(1.05);
 }

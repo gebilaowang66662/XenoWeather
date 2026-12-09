@@ -23,7 +23,10 @@
         { key: 'orbit', zh: '公转周期', en: 'Orbital period', ph: '365.25 天', hint: '绕母恒星一圈' },
         { key: 'rotation', zh: '自转周期', en: 'Rotation', ph: '23.93 小时', hint: '一个恒星日' },
         { key: 'moons', zh: '卫星数', en: 'Moons', ph: '1', hint: '已确认的天然卫星' },
-        { key: 'atmosphere', zh: '大气成分', en: 'Atmosphere', ph: '氮 78, 氧 21', hint: '逗号分隔' }
+        { key: 'atmosphere', zh: '大气成分', en: 'Atmosphere', ph: '氮 78, 氧 21', hint: '逗号分隔' },
+        { key: 'ringInner', zh: '环内径', en: 'Ring inner edge', ph: '1.4 R⊕', hint: '内侧边界' },
+        { key: 'ringOuter', zh: '环外径', en: 'Ring outer edge', ph: '2.3 R⊕', hint: '外侧边界' },
+        { key: 'ringDepth', zh: '光学厚度', en: 'Optical depth', ph: '0.4', hint: '0 为透明' }
       ]
     },
     {
@@ -42,7 +45,17 @@
         { key: 'mass', zh: '质量', en: 'Mass', ph: '0.0022 M⊕', hint: '地球质量倍数' },
         { key: 'orbit', zh: '公转周期', en: 'Orbital period', ph: '248 年', hint: '绕太阳一圈' },
         { key: 'region', zh: '所在区域', en: 'Region', ph: '柯伊伯带', hint: '主带 / 柯伊伯带 / 离散盘' },
-        { key: 'surface', zh: '表面特征', en: 'Surface', ph: '氮冰平原', hint: '主要地貌' }
+        { key: 'surface', zh: '表面特征', en: 'Surface', ph: '氮冰平原', hint: '主要地貌' },
+        {
+          key: 'class', zh: '轨道族', en: 'Orbital family', ph: 'kbo',
+          hint: '所在的小天体群',
+          options: [
+            { value: 'mainbelt', zh: '主带小行星', en: 'Main belt' },
+            { value: 'trojan', zh: '特洛伊天体', en: 'Trojan' },
+            { value: 'centaur', zh: '半人马天体', en: 'Centaur' },
+            { value: 'kbo', zh: '柯伊伯带天体', en: 'Kuiper belt object' }
+          ]
+        }
       ]
     },
     {
@@ -80,7 +93,17 @@
         { key: 'rotation', zh: '自转周期', en: 'Rotation', ph: '4.3 小时', hint: '一个自转日' },
         { key: 'composition', zh: '成分', en: 'Composition', ph: '碳质', hint: '碳质 / 硅酸盐 / 金属' },
         { key: 'orbit', zh: '公转周期', en: 'Orbital period', ph: '4.6 年', hint: '绕太阳一圈' },
-        { key: 'region', zh: '所在区域', en: 'Region', ph: '主小行星带', hint: '主带 / 特洛伊 / 近地' }
+        { key: 'region', zh: '所在区域', en: 'Region', ph: '主小行星带', hint: '主带 / 特洛伊 / 近地' },
+        {
+          key: 'class', zh: '轨道族', en: 'Orbital family', ph: 'kbo',
+          hint: '所在的小天体群',
+          options: [
+            { value: 'mainbelt', zh: '主带小行星', en: 'Main belt' },
+            { value: 'trojan', zh: '特洛伊天体', en: 'Trojan' },
+            { value: 'centaur', zh: '半人马天体', en: 'Centaur' },
+            { value: 'kbo', zh: '柯伊伯带天体', en: 'Kuiper belt object' }
+          ]
+        }
       ]
     },
     {
@@ -99,7 +122,16 @@
         { key: 'aphelion', zh: '远日点', en: 'Aphelion', ph: '35 AU', hint: '离太阳最远处' },
         { key: 'tail', zh: '彗尾长度', en: 'Tail length', ph: '1.2 亿 km', hint: '离子尾 / 尘埃尾' },
         { key: 'volatiles', zh: '挥发物', en: 'Volatiles', ph: '水冰、二氧化碳', hint: '升华的主要成分' },
-        { key: 'period', zh: '公转周期', en: 'Orbital period', ph: '75 年', hint: '绕太阳一圈' }
+        { key: 'period', zh: '公转周期', en: 'Orbital period', ph: '75 年', hint: '绕太阳一圈' },
+        {
+          key: 'origin', zh: '来源', en: 'Origin', ph: 'oort',
+          hint: '轨道周期的来源区',
+          options: [
+            { value: 'short', zh: '短周期（< 200 年）', en: 'Short period (under 200 yr)' },
+            { value: 'long', zh: '长周期', en: 'Long period' },
+            { value: 'oort', zh: '奥尔特云', en: 'Oort cloud' }
+          ]
+        }
       ]
     },
     {
@@ -240,8 +272,19 @@
         { key: 'mass', zh: '中心黑洞质量', en: 'SMBH mass', ph: '1e9 M☉', hint: '太阳质量倍数' },
         { key: 'redshift', zh: '红移', en: 'Redshift', ph: '2.1', hint: 'z 值' },
         { key: 'luminosity', zh: '光度', en: 'Luminosity', ph: '1e13 L☉', hint: '太阳光度倍数' },
-        { key: 'jet', zh: '喷流长度', en: 'Jet length', ph: '1.5 万光年', hint: '相对论喷流' },
-        { key: 'distance', zh: '距离', en: 'Distance', ph: '30 亿光年', hint: '到地球' }
+        { key: 'distance', zh: '距离', en: 'Distance', ph: '30 亿光年', hint: '到地球' },
+        { key: 'jet', zh: '喷流长度', en: 'Jet length', ph: '1.5 Mly', hint: '射电喷流跨度' },
+        { key: 'host', zh: '宿主星系', en: 'Host galaxy', ph: '椭圆星系', hint: '所在星系' },
+        {
+          key: 'agn', zh: 'AGN 类型', en: 'AGN type', ph: 'seyfert',
+          hint: '活动星系核的分类',
+          options: [
+            { value: 'seyfert', zh: '赛弗特星系', en: 'Seyfert' },
+            { value: 'blazar', zh: '耀变体', en: 'Blazar' },
+            { value: 'radio', zh: '射电星系', en: 'Radio galaxy' },
+            { value: 'quasar', zh: '类星体', en: 'Quasar' }
+          ]
+        }
       ]
     },
     {
@@ -261,10 +304,251 @@
         { key: 'diameter', zh: '直径', en: 'Diameter', ph: '24 光年', hint: '视直径与距离推算' },
         { key: 'distance', zh: '距离', en: 'Distance', ph: '1344 光年', hint: '到地球' },
         { key: 'composition', zh: '主要成分', en: 'Composition', ph: '氢、氦、氧', hint: '谱线来源' },
-        { key: 'excitation', zh: '激发源', en: 'Excitation', ph: 'O 型星', hint: '电离辐射来源' }
+        { key: 'excitation', zh: '激发源', en: 'Excitation', ph: 'O 型星', hint: '电离辐射来源' },
+        {
+          key: 'class', zh: '类型', en: 'Type', ph: 'hii',
+          hint: '星云的光谱类型',
+          options: [
+            { value: 'molecular', zh: '分子云', en: 'Molecular cloud' },
+            { value: 'dark', zh: '暗星云', en: 'Dark nebula' },
+            { value: 'hii', zh: 'HII 区', en: 'HII region' },
+            { value: 'reflection', zh: '反射星云', en: 'Reflection nebula' },
+            { value: 'planetary', zh: '行星状星云', en: 'Planetary nebula' }
+          ]
+        },
+        { key: 'extinction', zh: '消光', en: 'Extinction', ph: '3.5 等', hint: '遮挡背景星光' },
+        { key: 'ionization', zh: '电离源', en: 'Ionising source', ph: 'O7V 星', hint: '点亮气体的恒星' }
       ]
     },
     {
+      id: 'galaxy',
+      zh: '星系',
+      en: 'Galaxy',
+      preset: {
+        top: '#05060f', mid: '#151a3a', low: '#3a3f7a', horizon: '#0a0a16',
+        accent: '#9fb4ff', sunSize: '26vmax', sunOpacity: 0.2, stars: 0.5
+      },
+      defaultEffect: 'none',
+      defaultTerrain: 'gas',
+      defaultOrb: 'none',
+      allowOrb: false,
+      fields: [
+        {
+          key: 'class', zh: '形态', en: 'Morphology', ph: 'spiral',
+          hint: '决定天际的星系形状',
+          options: [
+            { value: 'spiral', zh: '螺旋星系', en: 'Spiral' },
+            { value: 'elliptical', zh: '椭圆星系', en: 'Elliptical' },
+            { value: 'irregular', zh: '不规则星系', en: 'Irregular' },
+            { value: 'interacting', zh: '交互星系', en: 'Interacting' }
+          ]
+        },
+        { key: 'hubble', zh: '哈勃分类', en: 'Hubble type', ph: 'Sb', hint: '如 Sa / Sb / E0 / Irr' },
+        { key: 'diameter', zh: '直径', en: 'Diameter', ph: '100,000 光年', hint: '盘面直径' },
+        { key: 'mass', zh: '恒星质量', en: 'Stellar mass', ph: '1.0e11 M☉', hint: '太阳质量倍数' },
+        { key: 'stars', zh: '恒星数', en: 'Stars', ph: '2000 亿', hint: '估算总星数' },
+        { key: 'distance', zh: '距离', en: 'Distance', ph: '2.5 Mly', hint: '距地球' },
+        { key: 'redshift', zh: '红移', en: 'Redshift', ph: 'z = 0.001', hint: '退行速度的度量' }
+      ]
+    },
+    {
+      id: 'cluster',
+      zh: '星系团',
+      en: 'Galaxy cluster',
+      preset: {
+        top: '#04050c', mid: '#101226', low: '#2a2f52', horizon: '#08080f',
+        accent: '#c9d4ff', sunSize: '30vmax', sunOpacity: 0.18, stars: 0.6
+      },
+      defaultEffect: 'none',
+      defaultTerrain: 'gas',
+      defaultOrb: 'none',
+      allowOrb: false,
+      fields: [
+        {
+          key: 'class', zh: '尺度', en: 'Scale', ph: 'cluster',
+          hint: '星系团或超星系团',
+          options: [
+            { value: 'cluster', zh: '星系团', en: 'Cluster' },
+            { value: 'supercluster', zh: '超星系团', en: 'Supercluster' }
+          ]
+        },
+        { key: 'members', zh: '成员星系', en: 'Members', ph: '1,200', hint: '已确认成员数' },
+        { key: 'diameter', zh: '直径', en: 'Diameter', ph: '10 Mly', hint: '维里半径两倍' },
+        { key: 'distance', zh: '距离', en: 'Distance', ph: '320 Mly', hint: '距地球' },
+        { key: 'velocity', zh: '速度弥散', en: 'Velocity dispersion', ph: '800 km/s', hint: '成员星系径向速度' },
+        { key: 'icm', zh: '星系际介质', en: 'Intracluster medium', ph: '1e8 K', hint: '高温气体温度' }
+      ]
+    },    {
+      id: 'remnant',
+      zh: '遗迹',
+      en: 'Remnant',
+      preset: {
+        top: '#050a14', mid: '#123456', low: '#5a9ec8', horizon: '#08131c',
+        accent: '#8fd0ff', sunSize: '34vmax', sunOpacity: 0.4, stars: 0.35
+      },
+      defaultEffect: 'none',
+      defaultTerrain: 'gas',
+      defaultOrb: 'none',
+      allowOrb: false,
+      fields: [
+        {
+          key: 'class', zh: '类型', en: 'Type', ph: 'snr',
+          hint: '决定壳层的形态',
+          options: [
+            { value: 'snr', zh: '超新星遗迹', en: 'Supernova remnant' },
+            { value: 'planetary', zh: '行星状星云', en: 'Planetary nebula' }
+          ]
+        },
+        { key: 'age', zh: '年龄', en: 'Age', ph: '11,000 年', hint: '爆发至今' },
+        { key: 'diameter', zh: '直径', en: 'Diameter', ph: '22 光年', hint: '当前壳层直径' },
+        { key: 'expand', zh: '膨胀速度', en: 'Expansion', ph: '5,000 km/s', hint: '壳层径向速度' },
+        { key: 'progenitor', zh: '前身星', en: 'Progenitor', ph: '15 M☉', hint: '初始质量' },
+        { key: 'composition', zh: '主要成分', en: 'Composition', ph: '氧、硅、铁', hint: '光谱线特征' }
+      ]
+    },
+    {
+      id: 'transient',
+      zh: '瞬变源',
+      en: 'Transient',
+      preset: {
+        top: '#04060e', mid: '#101a36', low: '#3f5a9e', horizon: '#060a14',
+        accent: '#cfe0ff', sunSize: '26vmax', sunOpacity: 0.3, stars: 0.4
+      },
+      defaultEffect: 'none',
+      defaultTerrain: 'gas',
+      defaultOrb: 'none',
+      allowOrb: false,
+      fields: [
+        {
+          key: 'class', zh: '类型', en: 'Type', ph: 'supernova',
+          hint: '爆发事件的种类',
+          options: [
+            { value: 'supernova', zh: '超新星', en: 'Supernova' },
+            { value: 'grb', zh: '伽马射线暴', en: 'Gamma-ray burst' },
+            { value: 'frb', zh: '快速射电暴', en: 'Fast radio burst' }
+          ]
+        },
+        { key: 'peak', zh: '峰值光度', en: 'Peak luminosity', ph: '1e43 erg/s', hint: '爆发最亮时' },
+        { key: 'rise', zh: '上升时间', en: 'Rise time', ph: '20 天', hint: '达到峰值耗时' },
+        { key: 'duration', zh: '持续时间', en: 'Duration', ph: '2.5 秒', hint: '主爆发时长' },
+        { key: 'host', zh: '宿主星系', en: 'Host galaxy', ph: 'NGC 4254', hint: '所在星系' },
+        { key: 'redshift', zh: '红移', en: 'Redshift', ph: 'z = 0.02', hint: '距离的度量' }
+      ]
+    },
+    {
+      id: 'structure',
+      zh: '大尺度结构',
+      en: 'Large-scale structure',
+      preset: {
+        top: '#03040a', mid: '#0c0f22', low: '#2a3260', horizon: '#05060c',
+        accent: '#8ea2ff', sunSize: '70vmax', sunOpacity: 0.16, stars: 0.3
+      },
+      defaultEffect: 'none',
+      defaultTerrain: 'gas',
+      defaultOrb: 'none',
+      allowOrb: false,
+      fields: [
+        {
+          key: 'class', zh: '类型', en: 'Type', ph: 'cosmicweb',
+          hint: '决定纤维状纹理',
+          options: [
+            { value: 'ism', zh: '星际介质', en: 'Interstellar medium' },
+            { value: 'halo', zh: '暗物质晕', en: 'Dark matter halo' },
+            { value: 'cosmicweb', zh: '宇宙网', en: 'Cosmic web' }
+          ]
+        },
+        { key: 'scale', zh: '尺度', en: 'Scale', ph: '100 Mpc', hint: '结构跨度' },
+        { key: 'density', zh: '密度', en: 'Density', ph: '1e-25 g/cm³', hint: '平均密度' },
+        { key: 'temperature', zh: '温度', en: 'Temperature', ph: '1e6 K', hint: '气体温度' },
+        { key: 'composition', zh: '主要成分', en: 'Composition', ph: '氢、氦、暗物质', hint: '质量构成' }
+      ]
+    },
+    {
+      id: 'browndwarf',
+      zh: '褐矮星',
+      en: 'Brown dwarf',
+      preset: {
+        top: '#0a0508', mid: '#33101a', low: '#7a2a2a', horizon: '#140708',
+        accent: '#ff8f66', sunSize: '22vmax', sunOpacity: 0.5, stars: 0.25
+      },
+      defaultEffect: 'none',
+      defaultTerrain: 'gas',
+      defaultOrb: 'none',
+      allowOrb: false,
+      fields: [
+        {
+          key: 'class', zh: '光谱型', en: 'Spectral class', ph: 'T',
+          hint: '决定表面温度',
+          options: [
+            { value: 'L', zh: 'L 型（1,300–2,200 K）', en: 'Class L (1,300–2,200 K)' },
+            { value: 'T', zh: 'T 型（700–1,300 K）', en: 'Class T (700–1,300 K)' },
+            { value: 'Y', zh: 'Y 型（< 700 K）', en: 'Class Y (below 700 K)' }
+          ]
+        },
+        { key: 'mass', zh: '质量', en: 'Mass', ph: '45 M♃', hint: '木星质量倍数' },
+        { key: 'temp', zh: '有效温度', en: 'Effective temp', ph: '1,050 K', hint: '表面温度' },
+        { key: 'radius', zh: '半径', en: 'Radius', ph: '0.95 R♃', hint: '与木星比较' },
+        { key: 'age', zh: '年龄', en: 'Age', ph: '3 亿年', hint: '形成至今' }
+      ]
+    },
+    {
+      id: 'multistar',
+      zh: '多星系统',
+      en: 'Multiple star',
+      preset: {
+        top: '#050814', mid: '#16203f', low: '#4a6aa0', horizon: '#070b14',
+        accent: '#b7c9ff', sunSize: '30vmax', sunOpacity: 0.42, stars: 0.3
+      },
+      defaultEffect: 'none',
+      defaultTerrain: 'gas',
+      defaultOrb: 'none',
+      allowOrb: false,
+      fields: [
+        {
+          key: 'class', zh: '系统', en: 'System', ph: 'binary',
+          hint: '成员星数量',
+          options: [
+            { value: 'binary', zh: '双星', en: 'Binary' },
+            { value: 'triple', zh: '三合星', en: 'Triple' },
+            { value: 'quadruple', zh: '四合星', en: 'Quadruple' }
+          ]
+        },
+        { key: 'components', zh: '成员', en: 'Components', ph: 'A0V + K5V', hint: '光谱型组合' },
+        { key: 'separation', zh: '轨道间距', en: 'Separation', ph: '0.5 AU', hint: '平均距离' },
+        { key: 'period', zh: '轨道周期', en: 'Period', ph: '120 天', hint: '绕共同质心' },
+        { key: 'eccentricity', zh: '偏心率', en: 'Eccentricity', ph: '0.24', hint: '0 为圆轨道' }
+      ]
+    },
+    {
+      id: 'variable',
+      zh: '变星',
+      en: 'Variable star',
+      preset: {
+        top: '#0a0610', mid: '#2c1440', low: '#7a4a9e', horizon: '#120816',
+        accent: '#e0a8ff', sunSize: '20vmax', sunOpacity: 0.5, stars: 0.3
+      },
+      defaultEffect: 'corona',
+      defaultTerrain: 'gas',
+      defaultOrb: 'none',
+      allowOrb: false,
+      fields: [
+        {
+          key: 'class', zh: '类型', en: 'Type', ph: 'cepheid',
+          hint: '亮度变化的成因',
+          options: [
+            { value: 'cepheid', zh: '造父变星', en: 'Cepheid' },
+            { value: 'rrlyrae', zh: '天琴 RR 型', en: 'RR Lyrae' },
+            { value: 'mira', zh: '米拉变星', en: 'Mira' },
+            { value: 'eclipsing', zh: '食变星', en: 'Eclipsing binary' },
+            { value: 'flare', zh: '耀星', en: 'Flare star' }
+          ]
+        },
+        { key: 'period', zh: '周期', en: 'Period', ph: '5.4 天', hint: '亮度循环' },
+        { key: 'amplitude', zh: '振幅', en: 'Amplitude', ph: '1.2 等', hint: '最亮与最暗之差' },
+        { key: 'minimum', zh: '极小值', en: 'Minimum', ph: '6.8 等', hint: '最暗时视星等' },
+        { key: 'spectral', zh: '光谱型', en: 'Spectral class', ph: 'F7Ib', hint: '如 M5e、G2V' }
+      ]
+    },    {
       id: 'station',
       zh: '空间站',
       en: 'Space station',

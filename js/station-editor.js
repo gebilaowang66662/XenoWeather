@@ -130,6 +130,23 @@
         const label = english() ? item.en : item.zh;
         const hint = item.hint ? `<small>${item.hint}</small>` : '';
         const value = data[item.key] === undefined ? '' : String(data[item.key]);
+        // A field with fixed choices renders as a select; everything else is a
+        // free-text input.
+        if (Array.isArray(item.options) && item.options.length) {
+          const options = item.options
+            .map((option) => {
+              const text = english() ? option.en : option.zh;
+              const selected = option.value === value ? ' selected' : '';
+              return `<option value="${option.value}"${selected}>${text}</option>`;
+            })
+            .join('');
+          return (
+            '<label class="field">' +
+            `<span><span>${label}</span>${hint}</span>` +
+            `<select name="tf-${item.key}" data-type-field="${item.key}">${options}</select>` +
+            '</label>'
+          );
+        }
         return (
           '<label class="field">' +
           `<span><span>${label}</span>${hint}</span>` +

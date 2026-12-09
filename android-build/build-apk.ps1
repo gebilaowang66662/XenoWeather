@@ -6,9 +6,10 @@
 param(
   [string]$SdkPath = 'E:\(F)GE REN XIB XI\code\AndroidSDK',
   [string]$KeystorePass = 'xenoweather',
-  [string]$VersionName = '1.10.55',
-  [int]$VersionCode = 98,
-  [int]$TargetSdk = 36
+  [string]$VersionName = '1.10.88',
+  [int]$VersionCode = 131,
+  [int]$TargetSdk = 36,
+  [switch]$Debuggable
 )
 
 $ErrorActionPreference = 'Continue'
@@ -36,7 +37,10 @@ Copy-Item (Join-Path $proj 'assets\favicon.svg') (Join-Path $assetsDst 'assets\f
 Copy-Item (Join-Path $proj 'assets\sponsor') (Join-Path $assetsDst 'assets\sponsor') -Recurse
 Copy-Item (Join-Path $proj 'assets\photos') (Join-Path $assetsDst 'assets\photos') -Recurse
 if (Test-Path (Join-Path $proj 'assets\presets')) {
-  Copy-Item (Join-Path $proj 'assets\presets') (Join-Path $assetsDst 'assets\presets') -Recurse
+  if (Test-Path (Join-Path $proj 'assets\stars')) {
+  Copy-Item (Join-Path $proj 'assets\stars') (Join-Path $assetsDst 'assets\stars') -Recurse
+}
+Copy-Item (Join-Path $proj 'assets\presets') (Join-Path $assetsDst 'assets\presets') -Recurse
 }
 
 Write-Output '== clean =='
@@ -49,7 +53,8 @@ foreach ($d in @('res', 'apk', 'gen', 'classes', 'dex')) {
 Write-Output '== aapt2 compile/link =='
 & (Join-Path $bt 'aapt2.exe') compile --dir (Join-Path $ab 'res') -o (Join-Path $build 'res\resources.zip')
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed' }
-& (Join-Path $bt 'aapt2.exe') link -o (Join-Path $apkDir 'base.apk') -I $androidJar --manifest (Join-Path $ab 'AndroidManifest.xml') -R (Join-Path $build 'res\resources.zip') --java (Join-Path $build 'gen') --min-sdk-version 24 --target-sdk-version $TargetSdk --version-code $VersionCode --version-name $VersionName --auto-add-overlay
+$manifestPath = if ($Debuggable) { Join-Path $ab 'AndroidManifest.debug.xml' } else { Join-Path $ab 'AndroidManifest.xml' }
+& (Join-Path $bt 'aapt2.exe') link -o (Join-Path $apkDir 'base.apk') -I $androidJar --manifest $manifestPath -R (Join-Path $build 'res\resources.zip') --java (Join-Path $build 'gen') --min-sdk-version 24 --target-sdk-version $TargetSdk --version-code $VersionCode --version-name $VersionName --auto-add-overlay
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Output '== javac =='

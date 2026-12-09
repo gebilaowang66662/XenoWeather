@@ -4,7 +4,7 @@
 window.XENO_DATA = {
   app: {
     name: 'XenoWeather',
-    version: '1.10.55',
+    version: '1.10.88',
     model: 'XENO-7',
     tagline: '太阳系非官方气象台',
     updated: '模拟实况',

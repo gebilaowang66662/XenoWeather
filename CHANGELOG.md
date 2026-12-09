@@ -1,4 +1,69 @@
+## 1.10.88
+
+* Nebula: the gas mask sat above the noise range on some mobile GPUs, which
+  blanked every nebula; the threshold is normalised and a faint base layer was
+  added so the gas always shows.
+* Nebula: the spectral class now changes the gas itself - molecular, dark, HII,
+  reflection and planetary each get their own colour and density.
+* Nebula: removed the twinkling star grid that read as a lattice of dots.
+* Clusters are drawn only in CSS now, so the rotating shader grid is gone; the
+  star tiles are tiled twice with an offset so no lattice shows.
+* Type variants (nebula class, L/T/Y, binary/triple) redraw when only the
+  variant changes, so switching a class no longer keeps the old frame.
+* Cluster star tiles are brighter, with a soft glow per member.
+* New build-all.ps1: one command produces the APK plus the Windows and source
+  packages.
 # XenoWeather changelog
+
+## 1.10.61
+
+* 星系团 is bright again; CSS-only bodies get a visible sky body so their idle
+  motion shows; the comet is framed in the centre instead of the top-right.
+* The station editor clears the notification bar and its selects are restyled.
+
+## 1.10.60
+
+* Animation pass over every body kind: granulation, pulses, rotating beams,
+  orbiting discs, expanding shells, twinkling nodes, drifting dust and orbital
+  trails, per the design list.
+* 变星 now has five distinct light curves (sine, fast sine, sawtooth, eclipse
+  dip, flare spikes) and a light echo ring.
+* 星系团 is visible again: bigger, brighter members plus a pulsing intracluster
+  glow.
+* CSS-only bodies (dwarf, moon, asteroid, station) get their own idle motion.
+
+## 1.10.59
+
+* Variants now look different: L/T/Y brown dwarfs change colour, triple and
+  quadruple systems show three and four stars, GRB and FRB have their own shapes,
+  planetary nebulae a tighter ring, and the three large-scale flavours differ.
+* Every body kind animates (ellipticals twist, clusters twinkle, structures
+  drift, binaries orbit).
+* 大尺度结构 is much brighter; it used to be nearly invisible.
+* The station strip: arrows sit next to the dots, dragging the dots scrubs
+  through stations, and a tap jumps straight to one.
+
+## 1.10.58
+
+* Six more body types: 遗迹 (supernova remnant / planetary nebula), 瞬变源
+  (supernova / GRB / FRB), 大尺度结构 (ISM / dark halo / cosmic web),
+  褐矮星, 多星系统 and 变星, each with its own sky rendering.
+* 小行星/矮行星 gain an orbital family, comets an origin, quasars an AGN type
+  and host, planets a ring system, nebulae a spectral class.
+* The station dot strip scrolls instead of running off the screen, and follows
+  the current station.
+
+## 1.10.57
+
+* Galaxies and clusters are framed on their own centre instead of the sun anchor:
+  the old anchor sat at 82%/14%, so on phones most of the disc was off-screen.
+  The sky glow behind them is also much dimmer.
+
+## 1.10.56
+
+* New body types: 星系 (spiral / elliptical / irregular / interacting) and 星系团
+  (cluster / supercluster), each with its own sky rendering and dossier fields.
+* Type fields can now render as a dropdown when they describe fixed choices.
 
 ## 1.10.55
 

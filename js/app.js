@@ -1,4 +1,4 @@
-/* XenoWeather — interface, forecast model, station navigation. */
+﻿/* XenoWeather — interface, forecast model, station navigation. */
 
 (function () {
   'use strict';
@@ -161,6 +161,7 @@
 
   const dom = {
     body: document.body,
+    orb: $('.orb'),
     root: document.documentElement,
     sceneFlash: $('#scene-flash'),
     sceneGl: $('#scene-gl'),
@@ -209,6 +210,7 @@
     factLabel: $('#fact-label'),
     sideFact: $('#side-fact'),
     dots: $('#station-dots'),
+    nav: $('.station-nav'),
     prev: $('#prev-station'),
     next: $('#next-station'),
     nextHint: $('#next-hint'),
@@ -1458,6 +1460,16 @@
      Rendering
      --------------------------------------------------------- */
 
+  // The strip matches the big temperature number. Measured after the digits
+  // are painted, otherwise the first frame uses a stale width.
+  function syncNavWidth() {
+    if (!dom.tempBlock || !dom.nav) return;
+    const width = dom.tempBlock.getBoundingClientRect().width;
+    if (width > 0) {
+      dom.nav.style.setProperty('--nav-w', Math.round(width) + 'px');
+    }
+  }
+
   function renderDots() {
     dom.dots.innerHTML = LOCATIONS.map(
       (location, index) => `
@@ -1466,6 +1478,27 @@
           aria-label="切换到 ${location.planet} · ${location.site}"
           ${index === state.index ? 'aria-current="true"' : ''}></button>`
     ).join('');
+    revealActiveDot();
+  }
+  // Keep the active dot visible: with 20+ stations the strip scrolls.
+  function revealActiveDot() {
+    if (!dom.dots) return;
+    const activeDot = dom.dots.querySelector('.dot.is-active');
+    if (!activeDot) return;
+    if (dom.dots.scrollWidth <= dom.dots.clientWidth + 2) {
+      dom.dots.scrollLeft = 0;
+      return;
+    }
+    // Measure with rects: offsetLeft is relative to the nearest positioned
+    // ancestor, not the scroller, so it overshoots.
+    const strip = dom.dots.getBoundingClientRect();
+    const dot = activeDot.getBoundingClientRect();
+    const inside = dot.left - strip.left;
+    const target =
+      dom.dots.scrollLeft + inside - (dom.dots.clientWidth - dot.width) / 2;
+    // Instant: a later re-render rebuilds the strip, and a smooth animation
+    // would be cancelled halfway, leaving the strip at zero.
+    dom.dots.scrollTo({ left: Math.max(0, target), behavior: 'auto' });
   }
 
   function matchesQuery(location, query) {
@@ -1673,6 +1706,7 @@
     dom.stationIndex.textContent = location.index;
     dom.stationTotal.textContent = pad2(LOCATIONS.length);
 
+
     dom.dots.querySelectorAll('.dot').forEach((dot, index) => {
       const active = index === state.index;
       dot.classList.toggle('is-active', active);
@@ -1682,6 +1716,7 @@
         dot.removeAttribute('aria-current');
       }
     });
+    revealActiveDot();
 
     dom.destGrid.querySelectorAll('.dest-card').forEach((card) => {
       const active = card.dataset.id === location.id;
@@ -2151,8 +2186,15 @@
     dom.body.dataset.effect = location.effect;
     dom.body.dataset.terrain = location.terrain;
     dom.body.dataset.orb = location.orb;
+    dom.body.dataset.bodyType = location.bodyType || 'planet';
+    dom.body.dataset.bodyVariant = String(
+      (location.bodyData && (location.bodyData.class || location.bodyData.kind)) || ''
+    ).toLowerCase();
     dom.body.dataset.weather = location.weatherCategory || '';
     dom.body.dataset.bodyType = location.bodyType || 'planet';
+    dom.body.dataset.bodyVariant = String(
+      (location.bodyData && (location.bodyData.class || location.bodyData.kind)) || ''
+    ).toLowerCase();
 
     const sceneIsDay =
         location.id === 'earth'
@@ -2167,7 +2209,10 @@
     applyTerrain(location);
     if (window.XenoPortrait) window.XenoPortrait.syncStage(location);
     if (state.sceneGl && state.sceneGl.setBodyType) {
-      state.sceneGl.setBodyType(location.bodyType || 'planet');
+      state.sceneGl.setBodyType(
+        location.bodyType || 'planet',
+        (location.bodyData && (location.bodyData.class || location.bodyData.kind)) || ''
+      );
     }
     if (state.sceneGl) {
       state.sceneGl.setTheme(location);
@@ -2647,11 +2692,89 @@
   function bindEvents() {
     dom.unitToggle.addEventListener('click', updateUnit);
 
+  // Dragging the dot strip scrubs through the stations: one dot pitch of
+  // travel moves one station, and a plain tap jumps straight to that dot.
+  let dotDrag = null;
+  let dotDragGuard = 0;
+
+  function stationPitch() {
+    const dots = dom.dots ? dom.dots.querySelectorAll('.dot') : [];
+    if (dots.length > 1) {
+      return Math.max(8, dots[1].offsetLeft - dots[0].offsetLeft);
+    }
+    return 14;
+  }
+
+  function bindStationDrag() {
+    if (!dom.dots) return;
+    dom.dots.addEventListener('pointerdown', (event) => {
+      const dot = event.target.closest('.dot');
+      if (!dot) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      const index = Number(dot.dataset.index);
+      dotDrag = {
+        x: event.clientX,
+        index: Number.isFinite(index) ? index : state.index,
+        pitch: stationPitch(),
+        moved: false
+      };
+      dom.dots.classList.add('is-dragging');
+    });
+
+    document.addEventListener('pointermove', (event) => {
+      if (!dotDrag) return;
+      const dx = event.clientX - dotDrag.x;
+      if (!dotDrag.moved && Math.abs(dx) < 4) return;
+      dotDrag.moved = true;
+      const steps = Math.round(dx / dotDrag.pitch);
+      const next = Math.max(
+        0,
+        Math.min(LOCATIONS.length - 1, dotDrag.index + steps)
+      );
+      if (next !== state.index && LOCATIONS[next]) {
+        selectLocation(LOCATIONS[next].id);
+      }
+    });
+
+    const finish = (event) => {
+      if (!dotDrag) return;
+      const moved = dotDrag.moved;
+      const drag = dotDrag;
+      dotDrag = null;
+      if (dom.dots) dom.dots.classList.remove('is-dragging');
+      if (moved) {
+        // Snap to wherever the finger ended: the browser also fires a click
+        // on the dot under the pointer, which would shift the result by one.
+        const dx = (event && event.clientX ? event.clientX : drag.x) - drag.x;
+        const steps = Math.round(dx / drag.pitch);
+        const next = Math.max(
+          0,
+          Math.min(LOCATIONS.length - 1, drag.index + steps)
+        );
+        dotDragGuard = Date.now();
+        if (LOCATIONS[next] && next !== state.index) {
+          selectLocation(LOCATIONS[next].id);
+        }
+        return;
+      }
+      const dot = event && event.target ? event.target.closest('.dot') : null;
+      if (!dot) return;
+      const index = Number(dot.dataset.index);
+      if (Number.isFinite(index) && LOCATIONS[index]) {
+        selectLocation(LOCATIONS[index].id);
+      }
+    };
+    document.addEventListener('pointerup', finish);
+    document.addEventListener('pointercancel', finish);
+  }
+
     dom.prev.addEventListener('click', () => {
       const previous =
         LOCATIONS[(state.index - 1 + LOCATIONS.length) % LOCATIONS.length];
       selectLocation(previous.id);
     });
+
+    bindStationDrag();
 
     dom.next.addEventListener('click', () => {
       const next = LOCATIONS[(state.index + 1) % LOCATIONS.length];
@@ -3196,6 +3319,7 @@
     if (sceneGpuEnabled && window.XenoSceneGL && dom.sceneGl) {
       try {
         state.sceneGl = window.XenoSceneGL.create(dom.sceneGl);
+        window.__xenoSceneGL = state.sceneGl;
       } catch (error) {
         state.sceneGl = null;
       }
