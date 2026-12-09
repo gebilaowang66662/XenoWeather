@@ -1,5 +1,18 @@
 # XenoWeather changelog
 
+## 1.10.48
+
+* Temperatures use two decimals in the hero and fall back to one when the value
+  would cross the screen edge; the compact rows keep one decimal with a smaller
+  face so the columns still fit.
+* Typography: both stacks are pure system fonts (nothing is bundled), with
+  `system-ui` / `-apple-system` added explicitly.
+
+## 1.10.47
+
+* Temperatures of 10 000 and above switch to scientific notation: the hero shows
+  the mantissa with a small x10^n, compact rows use 1.2x10^4 style superscripts.
+
 ## 1.10.46
 
 * Home (phone): the same breathing room now sits between the field note and the

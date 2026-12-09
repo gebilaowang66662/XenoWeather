@@ -192,6 +192,8 @@
     placeEn: $('#place-en'),
     tempBlock: $('#temp-block'),
     tempValue: $('#temp-value'),
+    tempExp: $('#temp-exp'),
+    tempExpNum: $('#temp-exp-num'),
     tempMark: $('#temp-mark'),
     tempUnit: $('#temp-unit'),
     conditionIcon: $('#condition-icon'),
@@ -326,11 +328,120 @@
     return Math.round(value);
   }
 
+  // Above this the digits no longer fit the hero, so the value switches to
+  // scientific notation: 1 200 000 becomes 1.2 x 10^6.
+  const TEMP_SCI_THRESHOLD = 10000;
+  // Hero values keep two decimals; the narrow rows fall back to one.
+  const TEMP_SCI_DIGITS = 2;
+  const TEMP_SCI_DIGITS_TIGHT = 1;
+
+  const SUPERSCRIPT = {
+    '-': '\u207B',
+    '0': '\u2070',
+    '1': '\u00B9',
+    '2': '\u00B2',
+    '3': '\u00B3',
+    '4': '\u2074',
+    '5': '\u2075',
+    '6': '\u2076',
+    '7': '\u2077',
+    '8': '\u2078',
+    '9': '\u2079'
+  };
+
+  function superscript(text) {
+    return String(text)
+      .split('')
+      .map((char) => SUPERSCRIPT[char] || char)
+      .join('');
+  }
+
+  // Splits a value into the mantissa painted big and the optional decimal
+  // exponent. Values below the threshold stay whole numbers.
+  function tempParts(value, digits) {
+    const precision = digits === undefined ? TEMP_SCI_DIGITS : digits;
+    if (!Number.isFinite(value)) return { text: '\u2014', exponent: null };
+    if (Math.abs(value) < TEMP_SCI_THRESHOLD) {
+      return { text: String(Math.round(value)), exponent: null };
+    }
+    let exponent = Math.floor(Math.log10(Math.abs(value)));
+    let mantissa = value / Math.pow(10, exponent);
+    let text = mantissa.toFixed(precision);
+    // 9.99 rounds to 10.00: promote to the next power instead of printing 10.
+    if (Math.abs(Number(text)) >= 10) {
+      exponent += 1;
+      mantissa = value / Math.pow(10, exponent);
+      text = mantissa.toFixed(precision);
+    }
+    return { text, exponent: String(exponent) };
+  }
+
   function formatTemp(celsius, withSuffix) {
     const value = convertTemp(celsius);
-    if (!Number.isFinite(value)) return '—';
-    if (withSuffix === false) return String(value);
-    return state.unit === 'k' ? `${value}K` : `${value}°`;
+    if (!Number.isFinite(value)) return '\u2014';
+    const parts = tempParts(value, TEMP_SCI_DIGITS_TIGHT);
+    const body = parts.exponent
+      ? `${parts.text}\u00D710${superscript(parts.exponent)}`
+      : parts.text;
+    if (withSuffix === false) return body;
+    return state.unit === 'k' ? `${body}K` : `${body}\u00B0`;
+  }
+
+  // Paints the hero value: big mantissa, small x10^n, and the wide flag that
+  // trims the type when the number still runs long.
+  function paintTempValue(value, digits) {
+    const parts = tempParts(value, digits);
+    if (!dom.tempValue) return;
+    dom.tempValue.textContent = parts.text;
+    if (dom.tempExp) {
+      // Chromium ships `[hidden] { display: none !important }`, so the class
+      // alone cannot reveal it; clear the attribute as well.
+      dom.tempExp.hidden = !parts.exponent;
+      dom.tempExp.classList.toggle('is-on', Boolean(parts.exponent));
+      if (dom.tempExpNum && parts.exponent) {
+        dom.tempExpNum.textContent = parts.exponent;
+      }
+    }
+    dom.tempBlock.dataset.wide =
+      parts.text.replace('-', '').length > 3 ? 'true' : 'false';
+  }
+
+  // Tries two decimals first; if the block would cross the hero edge it
+  // drops to one. Only scientific values need this decision.
+  function chooseTempDigits(value) {
+    if (!Number.isFinite(value) || Math.abs(value) < TEMP_SCI_THRESHOLD) {
+      return TEMP_SCI_DIGITS;
+    }
+    paintTempValue(value, TEMP_SCI_DIGITS);
+    const hero = dom.tempBlock && dom.tempBlock.closest('.hero');
+    if (!hero) return TEMP_SCI_DIGITS;
+    const blockRight = dom.tempBlock.getBoundingClientRect().right;
+    const heroRight = hero.getBoundingClientRect().right;
+    return blockRight > heroRight - 4 ? TEMP_SCI_DIGITS_TIGHT : TEMP_SCI_DIGITS;
+  }
+
+  function animateTemperature(from, to, duration, digits) {
+    if (state.tempRaf) {
+      cancelAnimationFrame(state.tempRaf);
+      state.tempRaf = null;
+    }
+    if (!duration || from === to || prefersReducedMotion) {
+      paintTempValue(to, digits);
+      return;
+    }
+    const start = performance.now();
+    const change = to - from;
+    const tick = (now) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      paintTempValue(progress >= 1 ? to : from + change * eased, digits);
+      if (progress < 1) {
+        state.tempRaf = requestAnimationFrame(tick);
+      } else {
+        state.tempRaf = null;
+      }
+    };
+    state.tempRaf = requestAnimationFrame(tick);
   }
 
   function spokenTemp(celsius) {
@@ -1663,8 +1774,8 @@
           : state.displayedTemp;
     state.displayedTemp = target;
 
-    dom.tempBlock.dataset.wide =
-      String(target).replace('-', '').length > 3 ? 'true' : 'false';
+    const tempDigits = chooseTempDigits(target);
+    paintTempValue(target, tempDigits);
     dom.tempMark.textContent = state.unit === 'k' ? '' : '°';
     dom.tempUnit.textContent = state.unit === 'k' ? 'K' : '';
     dom.tempBlock.setAttribute(
@@ -1685,7 +1796,8 @@
     }
 
     const duration = opts.animate === false || prefersReducedMotion ? 0 : 380;
-    const startCount = () => animateNumber(dom.tempValue, previous, target, duration);
+    const startCount = () =>
+      animateTemperature(previous, target, duration, tempDigits);
     if (opts.delayAnimation && duration) {
       // Let the new theme paint first, then count up on a quiet frame.
       requestAnimationFrame(() => requestAnimationFrame(startCount));
@@ -1770,14 +1882,22 @@
               <span class="forecast-row__icon">${icon(day.condition.icon)}</span>
               <span class="forecast-row__condition">${day.condition.label}</span>
             </span>
-            <span class="forecast-row__hi">${formatTemp(day.high)}</span>
+            <span class="forecast-row__hi${sciClass(day.high)}">${formatTemp(day.high)}</span>
             <span class="forecast-row__bar" aria-hidden="true"><i style="left:${lowPercent.toFixed(
               1
             )}%;width:${barWidth.toFixed(1)}%"></i></span>
-            <span class="forecast-row__lo">${formatTemp(day.low)}</span>
+            <span class="forecast-row__lo${sciClass(day.low)}">${formatTemp(day.low)}</span>
           </div>`;
       })
       .join('');
+  }
+
+  // Scientific values need a smaller face so the row keeps its columns.
+  function sciClass(celsius) {
+    const value = convertTemp(celsius);
+    return Number.isFinite(value) && Math.abs(value) >= TEMP_SCI_THRESHOLD
+      ? ' is-sci'
+      : '';
   }
 
   function smoothPath(points) {

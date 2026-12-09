@@ -36,10 +36,14 @@
   --orb-c: #50301b;
   --accent: #ffcf7a;
   --accent-2: #ff9e48;
-  --font-sans: "Segoe UI Variable Display", "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --font-display: "SF Pro Display", "Bahnschrift", "Segoe UI Variable Display",
-    "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* Pure system stacks: nothing is bundled, so each platform renders with its
+     own UI font (Windows: Segoe UI, Android: Roboto / Noto, macOS: SF). */
+  --font-sans: system-ui, -apple-system, "Segoe UI Variable Display", "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC",
+    sans-serif;
+  --font-display: "SF Pro Display", "Segoe UI Variable Display", "Bahnschrift",
+    system-ui, -apple-system, "Helvetica Neue", "PingFang SC", "Microsoft YaHei",
+    "Noto Sans CJK SC", sans-serif;
   --radius-panel: 30px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -1473,7 +1477,9 @@ body[data-id="mars"] .lava {
 .forecast-row {
   display: grid;
   align-items: center;
-  grid-template-columns: 40px minmax(0, 1fr) 36px 48px 36px;
+  /* The temperature columns size to their content: a scientific value such as
+     1.2x10^6 needs more room than the old fixed 48px / 36px. */
+  grid-template-columns: 40px minmax(0, 1fr) 36px minmax(0, auto) minmax(0, auto);
   padding: 10px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   gap: 6px;
@@ -3495,4 +3501,44 @@ html.kb-open .modal[open] {
   .station-nav {
     margin-top: 16px;
   }
+}
+/* Scientific notation for extreme temperatures: the mantissa keeps the hero
+   size, the power of ten sits beside it like a footnote. */
+.temp__exp {
+  display: none;
+  position: relative;
+  top: 0.34em;
+  margin-left: 0.12em;
+  font-size: 0.2em;
+  font-weight: 300;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.temp__exp.is-on {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.08em;
+}
+
+.temp__exp sup {
+  font-size: 0.78em;
+  line-height: 1;
+  vertical-align: baseline;
+  transform: translateY(-0.18em);
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  .temp__exp {
+    top: 0.3em;
+    font-size: 0.22em;
+  }
+}
+
+/* Scientific values in the forecast rows: the mantissa plus x10^n needs a
+   smaller face than the plain two/three digit numbers. */
+.forecast-row__hi.is-sci,
+.forecast-row__lo.is-sci {
+  font-size: 10px;
+  letter-spacing: -0.03em;
 }
