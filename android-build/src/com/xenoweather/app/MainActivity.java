@@ -248,7 +248,10 @@ public class MainActivity extends Activity {
         webView.setBackgroundColor(BACKGROUND);
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
-        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // OVER_SCROLL_IF_CONTENT_SCROLLS keeps the Android 12+ stretch / older
+        // glow, which is what makes a fling end with a rubber band instead of a
+        // dead stop.
+        webView.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
