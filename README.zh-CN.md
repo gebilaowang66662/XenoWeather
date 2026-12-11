@@ -241,14 +241,16 @@ powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1
 <details>
 <summary>☕ 赞助这个项目</summary>
 
-赞赏完全自愿，不影响任何功能。
+赞助可体验新一个版本
 
 <p align="center">
   <img src="assets/sponsor/wechat.png" alt="微信赞赏" width="200" />
   <img src="assets/sponsor/alipay.png" alt="支付宝赞赏" width="200" />
+  <img src="https://github.com/user-attachments/assets/40677597-de52-4e60-a710-a69051f724bf" alt="支付宝赞赏" width="300" />
+
 </p>
 
-<p align="center">微信 · 支付宝</p>
+<p align="center">微信 · 支付宝 · 咸鱼</p>
 
 </details>
 
