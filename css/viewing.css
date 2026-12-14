@@ -1,0 +1,447 @@
+/* XenoWeather — viewing mode (观赏模式).
+   Entered from the 观赏模式 link beside the dossier link; everything that is
+   page chrome steps out of the way while a station is on screen, and the
+   floating eye remains reachable as the exit control. */
+
+.app > .topbar > :not(.window-controls),
+.app > main.layout {
+  transition:
+    opacity 0.35s ease,
+    visibility 0.35s ease;
+}
+
+/* viewing.css loads after console.css, so this rule used to replace the
+   action pills' transition with the fade values above: the hover
+   expand/collapse snapped instead of animating. Keep the pill transitions
+   and add the viewing fade to them. */
+.app > .topbar > .topbar__actions > * {
+  transition:
+    width 0.26s var(--ease-out),
+    padding 0.26s var(--ease-out),
+    gap 0.26s var(--ease-out),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s var(--ease-out),
+    opacity 0.35s ease,
+    visibility 0.35s ease;
+}
+
+body.is-viewing .app > .topbar > :not(.window-controls):not(.topbar__actions),
+body.is-viewing:not(.has-view-eye) .app > .topbar > .topbar__actions,
+body.is-viewing.has-view-eye .app > .topbar > .topbar__actions > :not(#win-eye-mobile),
+body.is-viewing .app > main.layout {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+body.is-viewing .toast {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Viewing mode clears leftover dialogs, but the space preview is launched
+   from viewing and must stay visible above the stage. */
+body.is-viewing dialog:not(.space-dialog) {
+  display: none !important;
+}
+
+/* The viewing entry now lives beside the dossier link in the hero. The old
+   eye buttons stay in the DOM as the in-viewing exit controls, but they are
+   no longer a second way to enter the mode. */
+body:not(.is-viewing) #win-eye,
+body:not(.is-viewing) #win-eye-mobile {
+  display: none !important;
+}
+
+/* On the desktop shell viewing hides the top bar. Keep an invisible strip at
+   the top edge as the window drag handle, below the window close button. */
+.viewing-drag {
+  display: none;
+}
+
+body.is-desktop.is-viewing .viewing-drag {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 8;
+  display: block;
+  height: 48px;
+  -webkit-app-region: drag;
+}
+
+/* The controls fade in on hover, which a screensaver never gets. Keep them
+   present in viewing mode and show the eye button only. */
+/* Desktop only: the phone does not have this strip and forcing it visible
+   widened the WebView's layout viewport (the whole background scaled up). */
+body.is-desktop.is-viewing .window-controls {
+  display: flex !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: none;
+}
+
+body.is-desktop.is-viewing .window-controls .win-btn {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+body.is-desktop.is-viewing .window-controls #win-eye {
+  display: grid !important;
+  pointer-events: auto !important;
+  color: rgba(255, 248, 239, 0.86);
+}
+
+/* Eye icon: open while the interface is visible, slashed while viewing. */
+.view-eye .win-eye__closed {
+  display: none;
+}
+
+.view-eye.is-on .win-eye__open {
+  display: none;
+}
+
+.view-eye.is-on .win-eye__closed {
+  display: block;
+}
+
+/* Android / browser top-bar eye, left of the temperature-unit button. It is
+   hidden on desktop where the window controls carry the eye button. */
+body.is-desktop .view-eye-btn {
+  display: none !important;
+}
+
+.view-eye-btn {
+  padding: 0;
+  cursor: pointer;
+}
+
+/* The cursor follows the same rule as a screensaver: it disappears after a few
+   seconds without input and comes back the moment the pointer moves. */
+body.is-viewing.is-cursor-idle,
+body.is-viewing.is-cursor-idle * {
+  cursor: none !important;
+}
+
+/* ---------------------------------------------------------------
+   Viewing mode refinements: locked page, floating eye, auto-hide,
+   first-time swipe hint
+   --------------------------------------------------------------- */
+
+html.is-viewing,
+html.is-viewing body {
+  overflow: hidden;
+}
+
+/* In viewing mode the phone's top-bar action group floats over the stage so
+   the eye never scrolls away; only the eye itself stays visible. */
+body.is-viewing.has-view-eye .app > .topbar > .topbar__actions {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top, 0px) + 10px);
+  right: 16px;
+  left: auto;
+  z-index: 30;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+.view-eye-btn {
+  transition: opacity 0.3s ease;
+}
+
+/* After a few seconds without input the eye hides; a tap or mouse move brings
+   it back (the timers live in js/viewing.js). */
+body.is-viewing.is-ui-idle .view-eye-btn,
+body.is-viewing.is-ui-idle .window-controls,
+body.is-viewing.is-ui-idle .window-controls * {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.viewing-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.38), rgba(0, 0, 0, 0) 70%);
+  color: #fff;
+  text-align: center;
+}
+
+.viewing-hint.is-on {
+  opacity: 1;
+}
+
+.viewing-hint__swipe {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.viewing-hint__arrow {
+  display: inline-block;
+  font-size: 30px;
+  font-style: normal;
+  opacity: 0.5;
+  animation: viewHintSwipeLeft 1.6s ease-in-out infinite;
+}
+
+.viewing-hint__arrow:last-child {
+  animation-name: viewHintSwipeRight;
+}
+
+.viewing-hint__sub {
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  opacity: 0.65;
+}
+
+@keyframes viewHintSwipeLeft {
+  0%, 100% { transform: translateX(0); opacity: 0.45; }
+  50% { transform: translateX(-6px); opacity: 0.95; }
+}
+
+@keyframes viewHintSwipeRight {
+  0%, 100% { transform: translateX(0); opacity: 0.45; }
+  50% { transform: translateX(6px); opacity: 0.95; }
+}
+
+/* ---------------------------------------------------------------
+   3D planet stage and the 2D / 3D mode switch (M1)
+   --------------------------------------------------------------- */
+
+/* In viewing mode the app container does not intercept pointer events so the
+   3D canvas can receive drags; its visible controls re-enable them. */
+body.is-viewing .app {
+  pointer-events: none;
+}
+
+#planet3d {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+  touch-action: none;
+  background-color: #05070d;
+  background-image:
+    radial-gradient(
+      ellipse at 50% 45%,
+      rgba(6, 8, 14, 0.14),
+      rgba(6, 8, 14, 0.74)
+    ),
+    url("../assets/space/milkyway.jpg");
+  background-position: center, 50% 50%;
+  background-size: cover, cover;
+  background-repeat: no-repeat, no-repeat;
+}
+
+body.is-3d-view #planet3d {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The 3D stage replaces the 2D portrait; the room's sky stays as the backdrop. */
+body.is-3d-view #portrait {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+.viewing-modes {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px) + 12px);
+  transform: translateX(-50%);
+  z-index: 25;
+  display: none;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 9, 8, 0.55);
+  backdrop-filter: blur(10px);
+  transition: opacity 0.3s ease;
+}
+
+body.is-viewing .viewing-modes {
+  display: flex;
+}
+
+.viewing-mode {
+  flex: 0 0 auto;
+  min-width: 46px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 248, 239, 0.7);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.viewing-mode.is-active {
+  background: rgba(255, 248, 239, 0.92);
+  color: #14100c;
+  font-weight: 600;
+}
+
+.viewing-mode.is-disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+body.is-viewing.is-ui-idle .viewing-modes {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Visible credit for the Milky Way backdrop used by the 3D layer. */
+.viewing-credit {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left, 0px) + 8px);
+  bottom: max(14px, env(safe-area-inset-bottom, 0px) + 8px);
+  z-index: 12;
+  margin: 0;
+  padding: 2px 6px;
+  color: rgba(255, 248, 239, 0.62);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+body.is-3d-view .viewing-credit {
+  opacity: 1;
+}
+
+/* The backdrop credit belongs to the viewing chrome: when the 2D / 3D /
+   lighting buttons fade while the stage is idle, the credit fades too. */
+body.is-viewing.is-ui-idle .viewing-credit {
+  opacity: 0;
+}
+
+.viewing-mode--light {
+  min-width: 38px;
+  padding-right: 10px;
+  padding-left: 10px;
+}
+
+.viewing-mode--light.is-active {
+  background: rgba(255, 199, 126, 0.92);
+  color: #1b140b;
+}
+
+/* 3D animation speed popover, opened from the 速度 button. */
+.viewing-speed {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(18px, env(safe-area-inset-bottom, 0px) + 12px) + 68px);
+  transform: translateX(-50%);
+  z-index: 26;
+  padding: 9px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(10, 9, 8, 0.62);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 248, 239, 0.86);
+  transition: opacity 0.3s ease;
+}
+
+.viewing-speed[hidden] {
+  display: none;
+}
+
+body:not(.is-viewing) .viewing-speed {
+  display: none !important;
+}
+
+.viewing-speed__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.viewing-speed__label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.viewing-speed__range {
+  width: 150px;
+  accent-color: #ffc77e;
+}
+
+.viewing-speed__value {
+  min-width: 36px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+body.is-viewing.is-ui-idle .viewing-speed {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The six-button bar still has to fit a 320px-wide phone. */
+@media (max-width: 420px) {
+  .viewing-modes {
+    gap: 3px;
+    padding: 3px;
+  }
+
+  .viewing-mode {
+    min-width: 38px;
+    padding: 7px 8px;
+    font-size: 11px;
+  }
+
+  .viewing-mode--light {
+    min-width: 34px;
+    padding-right: 7px;
+    padding-left: 7px;
+  }
+
+  .viewing-speed {
+    padding: 8px 10px;
+  }
+
+  .viewing-speed__row {
+    gap: 8px;
+  }
+
+  .viewing-speed__range {
+    width: 120px;
+  }
+}
+
+/* Keep the mandatory backdrop credit clear of the 2D/3D/lighting bar. */
+@media (max-width: 760px) {
+  .viewing-credit {
+    bottom: max(62px, calc(env(safe-area-inset-bottom, 0px) + 56px));
+  }
+}

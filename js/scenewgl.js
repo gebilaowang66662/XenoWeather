@@ -1,4 +1,4 @@
-﻿/* XenoWeather — GPU scene backdrop.
+/* XenoWeather — GPU scene backdrop.
 
  * The default scene is a stack of CSS gradients: a sky, a sun, and eleven
  * blurred, screen-blended cloud blobs. On a phone every station change forces
@@ -837,11 +837,16 @@
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
+    function portraitCovers() {
+      return document.body.classList.contains('has-portrait');
+    }
+
     function shouldRun() {
       return (
         !lost &&
         !paused &&
         !covered &&
+        !portraitCovers() &&
         !reduced &&
         !document.hidden &&
         !document.querySelector('dialog[open]')
@@ -890,11 +895,31 @@
         stepSunTween(now);
         lastRender = now;
         render();
-      } else if (now - lastRender >= 32) {
+      } else if (now - lastRender >= frameInterval()) {
         lastRender = now;
         render();
       }
       raf = window.requestAnimationFrame(tick);
+    }
+
+    function frameInterval() {
+      const quality = qualityFor();
+      const idleFor = lastInputAt ? performance.now() - lastInputAt : 0;
+      const fps = quality.idle && idleFor > 5000 ? Math.min(15, quality.fps) : quality.fps;
+      return 1000 / Math.max(1, fps);
+    }
+
+    // Settings changes apply live: the next resize/tick reads them again.
+    document.addEventListener('xeno:quality-changed', () => {
+      resize();
+      render();
+    });
+
+    if (window.MutationObserver) {
+      new MutationObserver(() => {
+        if (portraitCovers()) stop();
+        else start();
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
 
     function start() {
@@ -911,16 +936,45 @@
       lastTime = 0;
     }
 
+    // Quality settings come from the preferences dialog; defaults match the
+    // 'medium' preset (1.0x backing store, 24 fps) so a 2K screen is not
+    // rendered at 1.5x for no visible gain.
+    let lastInputAt = 0;
+    function qualityFor() {
+      let quality = { dpr: 1, fps: 24, idle: true };
+      try {
+        const stored = window.XenoStore && window.XenoStore.getSettings().quality;
+        if (stored && typeof stored === 'object') {
+          quality = Object.assign(quality, stored);
+        }
+      } catch (error) {
+        /* store not ready */
+      }
+      const dpr = Number(quality.dpr);
+      const fps = Number(quality.fps);
+      return {
+        dpr: Number.isFinite(dpr) ? Math.min(1.5, Math.max(0.5, dpr)) : 1,
+        fps: Number.isFinite(fps) ? Math.min(60, Math.max(10, fps)) : 24,
+        idle: quality.idle !== false
+      };
+    }
+
+    function markInput() { lastInputAt = performance.now(); }
+    ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'].forEach((type) => {
+      window.addEventListener(type, markInput, { passive: true });
+    });
+
     function resize() {
       const width = Math.max(1, window.innerWidth);
       const height = Math.max(1, window.innerHeight);
       const coarse =
         window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-      // A soft sky/cloud field does not need a 3x backing store. Capping the
-      // phone at 0.85x keeps the fragment count around 300k instead of 1M.
+      // The user chooses the backing-store multiplier: the sky is a soft
+      // gradient, so 1.0 on a 2K screen looks identical to 1.5 and costs 56%
+      // less fragment work.
       const ratio = coarse
-        ? Math.min(window.devicePixelRatio || 1, 0.85)
-        : Math.min(window.devicePixelRatio || 1, 1.5);
+        ? Math.min(qualityFor().dpr, 0.85)
+        : qualityFor().dpr;
       const nextWidth = Math.max(1, Math.round(width * ratio));
       const nextHeight = Math.max(1, Math.round(height * ratio));
       if (canvas.width !== nextWidth || canvas.height !== nextHeight) {

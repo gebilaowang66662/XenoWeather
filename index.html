@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#6f3f15">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.github.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://customer-api.open-meteo.com https://api.caiyunapp.com https://api.openweathermap.org https://*.qweather.com https://*.qweatherapi.com;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' blob: https://api.github.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://customer-api.open-meteo.com https://api.caiyunapp.com https://api.openweathermap.org https://*.qweather.com https://*.qweatherapi.com;">
   <meta name="description" content="XenoWeather 是一个虚构的太阳系天气应用。查看太阳、八大行星、月球与卫星的娱乐天气和真实科普数据。">
   <meta property="og:title" content="XenoWeather · 太阳系非官方气象台">
   <meta property="og:description" content="十五个太阳系目的地，十五种完全虚构的天气。">
@@ -15,8 +15,12 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/portraits.css">
-  <link rel="stylesheet" href="css/console.css">
-  <link rel="stylesheet" href="css/custom.css">
+<link rel="stylesheet" href="css/console.css">
+<link rel="stylesheet" href="css/custom.css">
+<link rel="stylesheet" href="css/share.css">
+<link rel="stylesheet" href="css/viewing.css">
+<link rel="stylesheet" href="css/sidenav.css">
+<link rel="stylesheet" href="css/space.css">
 </head>
 <body class="is-entering">
   <div class="splash" id="splash" aria-hidden="true">
@@ -142,6 +146,8 @@
       </div>
     </header>
 
+    <div class="viewing-drag" aria-hidden="true"></div>
+
     <main class="layout">
       <section class="hero" id="hero" aria-label="当前观测站天气">
         <p class="sr-only" id="live-status" aria-live="polite"></p>
@@ -199,10 +205,16 @@
           <div>
             <span class="fact__label" id="fact-label" data-i18n="fact.label">异星观测笔记</span>
             <p id="hero-fact">金星的雨还没落到地面就被蒸发了；真正落下的，是硫酸雾。</p>
-            <button class="inline-link" id="open-science" type="button">
-              <span data-i18n="fact.dossier">行星档案</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"></path></svg>
-            </button>
+            <div class="hero__links">
+              <button class="inline-link" id="open-science" type="button">
+                <span data-i18n="fact.dossier">行星档案</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"></path></svg>
+              </button>
+              <button class="inline-link" id="open-viewing" type="button">
+                <span data-i18n="viewing.toggle">观赏模式</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"></path></svg>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -260,9 +272,11 @@
     </main>
   </div>
 
-  <dialog class="modal" id="destinations-dialog" aria-labelledby="destinations-title">
-    <div class="modal__panel">
-      <div class="dest-sticky">
+  <p class="viewing-credit" data-i18n="space.galaxyCredit">银河背景：ESO/S. Brunier（CC BY 4.0，已缩放）</p>
+
+  <dialog class="modal modal--slide" id="destinations-dialog" aria-labelledby="destinations-title">
+    <div class="modal__panel modal__panel--destinations">
+      <div class="dest-sticky" data-sidenav-header>
         <header class="modal__head">
           <div>
             <p class="kicker">SELECT OBSERVATORY</p>
@@ -289,6 +303,20 @@
         </div>
       </div>
 
+      <div class="sidenav-layout sidenav-layout--paged">
+        <nav class="sidenav sidenav--tabs" data-sidenav data-sidenav-mode="pages" role="tablist" aria-label="观测站分类" data-i18n-aria="sidenav.obsAria">
+          <button type="button" class="sidenav__toggle" data-sidenav-toggle aria-expanded="true" aria-label="收起 / 展开栏目" data-i18n-aria="sidenav.toggleAria">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"></path></svg>
+          </button>
+          <button type="button" role="tab" class="sidenav__item is-active" data-sidenav-jump="dest-builtin" aria-controls="dest-builtin" aria-selected="true" data-sidenav-icon="planet">
+            <span class="sidenav__label" data-i18n="obs.builtinTitle">内置观测站</span>
+          </button>
+          <button type="button" role="tab" class="sidenav__item" data-sidenav-jump="dest-custom" aria-controls="dest-custom" aria-selected="false" data-sidenav-icon="sparkle">
+            <span class="sidenav__label" data-i18n="obs.customTitle">自定义天体</span>
+          </button>
+        </nav>
+        <div class="sidenav-content sidenav-body" data-sidenav-scroll data-sidenav-pages>
+      <div class="sidenav-page" id="dest-builtin" data-sidenav-page role="tabpanel">
       <div class="sort-bar" id="sort-bar" hidden>
         <span data-i18n="obs.sortHint">拖动卡片右下角的手柄调整顺序</span>
         <button class="text-link" id="reset-order" type="button" data-i18n="obs.reset">恢复默认</button>
@@ -296,14 +324,18 @@
 
       <div class="dest-grid" id="dest-grid"></div>
       <p class="empty-state" id="search-empty" data-i18n="obs.empty" hidden>没有匹配的观测站，换个关键词试试。</p>
+      </div>
 
-      <section class="custom-section">
+      <section class="custom-section sidenav-page" id="dest-custom" data-sidenav-page role="tabpanel" hidden>
         <div class="custom-head">
           <div>
             <p class="kicker">CUSTOM STATIONS</p>
             <h3 data-i18n="obs.customTitle">自定义天体</h3>
           </div>
           <div class="custom-actions">
+            
+            <button class="mini-btn" id="custom-import" type="button" data-i18n="custom.import">导入</button>
+            <input type="file" id="custom-import-file" accept="application/json,.json" hidden>
             <button class="mini-btn" id="custom-manage" type="button" data-i18n="custom.manage">管理</button>
             <button class="mini-btn" id="custom-select-all" type="button" hidden data-i18n="custom.selectAll">全选</button>
             <button class="mini-btn mini-btn--danger" id="custom-delete" type="button" data-i18n="custom.delete" hidden disabled>删除</button>
@@ -315,16 +347,18 @@
       </section>
 
       <p class="modal__foot" data-i18n="obs.foot">提示：键盘 ← → 或左右滑动切换观测站；排序结果会同步到主页面的切换顺序。</p>
+        </div>
+      </div>
     </div>
   </dialog>
 
-  <dialog class="modal" id="science-dialog" aria-labelledby="science-title">
+  <dialog class="modal modal--slide" id="science-dialog" aria-labelledby="science-title">
     <div class="science-shell">
       <button class="science-nav science-nav--prev" id="science-prev" type="button" aria-label="上一个星球" data-i18n-aria="science.prevAria">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"></path></svg>
       </button>
       <div class="modal__panel modal__panel--science">
-        <header class="modal__head">
+        <header class="modal__head" data-sidenav-header>
           <div>
             <p class="kicker">PLANET DOSSIER</p>
             <h2 id="science-title" data-i18n="science.title">行星档案</h2>
@@ -334,11 +368,71 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
           </button>
         </header>
-        <div class="science-body" id="science-body"></div>
+        <div class="sidenav-layout sidenav-layout--paged">
+          <nav class="sidenav sidenav--tabs" data-sidenav data-sidenav-mode="pages" role="tablist" aria-label="行星档案栏目" data-i18n-aria="sidenav.scienceAria">
+            <button type="button" class="sidenav__toggle" data-sidenav-toggle aria-expanded="true" aria-label="收起 / 展开栏目" data-i18n-aria="sidenav.toggleAria">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"></path></svg>
+            </button>
+            <button type="button" role="tab" class="sidenav__item is-active" data-sidenav-jump="science-imagery" aria-controls="science-imagery" aria-selected="true" data-sidenav-icon="image">
+              <span class="sidenav__label" data-i18n="portrait.title">行星影像</span>
+            </button>
+            <button type="button" role="tab" class="sidenav__item" data-sidenav-jump="science-info" aria-controls="science-info" aria-selected="false" data-sidenav-icon="info">
+              <span class="sidenav__label" data-i18n="science.info">天体信息</span>
+            </button>
+          </nav>
+          <div class="science-body sidenav-body" id="science-body" data-sidenav-scroll data-sidenav-pages></div>
+        </div>
       </div>
       <button class="science-nav science-nav--next" id="science-next" type="button" aria-label="下一个星球" data-i18n-aria="science.nextAria">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"></path></svg>
       </button>
+    </div>
+  </dialog>
+
+  <dialog class="space-dialog" id="space-dialog" aria-labelledby="space-title">
+    <div class="space-shell" id="space-shell">
+      <canvas class="space-canvas" id="space-canvas" role="img" aria-label="太阳系空间预览" data-i18n-aria="space.canvasAria"></canvas>
+      <header class="space-head">
+        <div class="space-head__copy">
+          <p class="kicker">SPACE PREVIEW</p>
+          <h2 id="space-title" data-i18n="space.title">空间预览</h2>
+          <p class="space-sub" data-i18n="space.sub">单指/左键平移 · 双指/中键旋转 · 滚轮或捏合缩放 · 点击天体切换观测站</p>
+        </div>
+        <div class="space-head__actions">
+          <button class="space-icon-btn" id="space-reset" type="button" aria-label="重置坐标" data-i18n-aria="space.resetAria">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"></path><path d="M4 4v4h4"></path></svg>
+          </button>
+          <button class="space-icon-btn" id="space-list-toggle" type="button" aria-expanded="true" aria-label="显示或隐藏天体列表" data-i18n-aria="space.listAria">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"></path></svg>
+          </button>
+          <button class="space-icon-btn space-close" id="close-space" type="button" aria-label="关闭空间预览" data-i18n-aria="space.closeAria">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+      </header>
+      <aside class="space-side" id="space-side" aria-label="天体分类列表" data-i18n-aria="space.sideAria">
+        <div class="space-side__head">
+          <strong data-i18n="space.bodies">天体列表</strong>
+          <span data-i18n="space.sideHint">点击切换观测站</span>
+        </div>
+        <div class="space-side__scroll" id="space-list"></div>
+      </aside>
+      <div class="space-hud">
+        <label class="mini-switch space-light">
+          <span class="mini-switch__copy">
+            <strong data-i18n="model.lighting">光照模拟</strong>
+            <small data-i18n="model.lightingHint">开启：朝向太阳的一侧受光；关闭：全亮查看整个模型</small>
+          </span>
+          <input type="checkbox" class="switch-input" data-lighting-sim checked>
+          <span class="switch-track" aria-hidden="true"><i></i></span>
+        </label>
+        <p class="space-credit">
+          <span data-i18n="space.scaleNote">轨道与大小为示意</span><br>
+          <span data-i18n="space.galaxyCredit">银河背景：ESO/S. Brunier（CC BY 4.0，已缩放）</span>
+        </p>
+      </div>
+      <div class="space-loading" id="space-loading" data-i18n="space.loading">正在布置太阳系…</div>
+      <div class="space-tip" id="space-tip" hidden></div>
     </div>
   </dialog>
 
@@ -357,13 +451,13 @@
       <form class="editor-form" id="editor-form" novalidate>
         <div class="editor-ai">
           <div class="editor-ai__row">
-            <button class="text-link" type="button" id="editor-ai-copy">AI 填数据</button>
-            <button class="text-link" type="button" id="editor-ai-paste">粘贴 AI 结果</button>
+            <button class="text-link" type="button" id="editor-ai-copy" data-i18n="editor.aiFill">AI 填数据</button>
+            <button class="text-link" type="button" id="editor-ai-paste" data-i18n="editor.aiPaste">粘贴 AI 结果</button>
           </div>
-          <textarea id="editor-ai-input" rows="3" spellcheck="false" placeholder="AI 返回的 JSON 会粘贴到这里，然后点「填入」"></textarea>
+          <textarea id="editor-ai-input" rows="3" spellcheck="false" placeholder="AI 返回的 JSON 会粘贴到这里，然后点「填入」" data-i18n-placeholder="editor.aiPlaceholder"></textarea>
           <div class="editor-ai__row">
-            <button class="editor-ai__apply" type="button" id="editor-ai-apply">填入</button>
-            <button class="editor-ai__clear" type="button" id="editor-ai-clear">清空</button>
+            <button class="editor-ai__apply" type="button" id="editor-ai-apply" data-i18n="editor.aiApply">填入</button>
+            <button class="editor-ai__clear" type="button" id="editor-ai-clear" data-i18n="editor.aiClear">清空</button>
             <span class="editor-ai__hint" id="editor-ai-hint"></span>
           </div>
         </div>
@@ -374,11 +468,11 @@
           </label>
           <label class="field">
             <span><span data-i18n="editor.planet">天体名称</span><em>*</em></span>
-            <input name="planet" type="text" maxlength="18" required placeholder="例如：塔图因">
+            <input name="planet" type="text" maxlength="18" required placeholder="例如：塔图因" data-i18n-placeholder="editor.ph.planet">
           </label>
           <label class="field">
             <span><span data-i18n="editor.site">观测站名称</span><em>*</em></span>
-            <input name="site" type="text" maxlength="24" required placeholder="例如：沙丘观测站">
+            <input name="site" type="text" maxlength="24" required placeholder="例如：沙丘观测站" data-i18n-placeholder="editor.ph.site">
           </label>
           <label class="field">
             <span data-i18n="editor.planetEn">英文名</span>
@@ -400,39 +494,109 @@
             <span data-i18n="editor.low">最低温度 °C</span>
             <input name="low" type="number" step="1" placeholder="6">
           </label>
-          <label class="field">
+                                        <div class="field field--wide editor-weather">
+            <span data-i18n="editor.weatherList">天气标签</span>
+            <div class="weather-tags" data-weather-tags></div>
+            <div class="weather-editor" data-weather-editor hidden>
+              <div class="weather-presets" data-weather-presets></div>
+              <div class="weather-grid">
+                <div class="weather-row weather-row--icons">
+                  <label class="weather-cell weather-cell--icon">
+                    <span class="weather-icon-preview" data-we-preview></span>
+                    <select data-we="icon" aria-label="天气图标"></select>
+                  </label>
+                  <div class="weather-cell weather-cell--custom-icon">
+                    <input data-we="iconEmoji" type="text" maxlength="8" placeholder="自定义图标 / Emoji" data-i18n-placeholder="editor.ph.weIconEmoji" aria-label="自定义图标">
+                    <button type="button" class="editor-chip editor-chip--ghost" data-we="iconPick" data-i18n="editor.weIconPick">上传图标</button>
+                    <input data-we="iconFile" type="file" accept="image/png,image/svg+xml" hidden>
+                  </div>
+                </div>
+                <div class="weather-row">
+                  <label class="weather-cell">
+                    <input data-we="label" type="text" maxlength="16" placeholder="天气描述，如 钻石雨" data-i18n-placeholder="editor.ph.weLabel">
+                  </label>
+                  <label class="weather-cell">
+                    <input data-we="detail" type="text" maxlength="20" placeholder="细节，如 持续 4 小时" data-i18n-placeholder="editor.ph.weDetail">
+                  </label>
+                </div>
+                <div class="weather-row">
+                  <label class="weather-cell">
+                    <select data-we="effect" aria-label="粒子效果"></select>
+                  </label>
+                  <label class="weather-cell">
+                    <select data-we="window" aria-label="时段">
+                      <option value="all" data-i18n="editor.windowAll">全天</option>
+                      <option value="day" data-i18n="editor.windowDay">白昼</option>
+                      <option value="night" data-i18n="editor.windowNight">夜间</option>
+                      <option value="dawn" data-i18n="editor.windowDawn">清晨</option>
+                      <option value="dusk" data-i18n="editor.windowDusk">黄昏</option>
+                    </select>
+                  </label>
+                  <label class="weather-cell weather-cell--chance">
+                    <input data-we="chance" type="number" min="0" max="100" step="5" value="30" aria-label="出现概率">
+                    <span class="weather-cell__suffix">%</span>
+                  </label>
+                </div>
+                <div class="weather-row weather-row--season">
+                  <div class="weather-cell weather-cell--season">
+                    <span class="weather-cell__caption" data-i18n="editor.weSeason">生效月份</span>
+                    <select data-we="seasonFrom" aria-label="起始月份"></select>
+                    <span class="weather-cell__dash">–</span>
+                    <select data-we="seasonTo" aria-label="结束月份"></select>
+                  </div>
+                </div>
+              </div>
+              <div class="weather-actions">
+                <button type="button" class="editor-chip editor-chip--primary" data-we="commit" data-i18n="editor.weAdd">添加</button>
+                <button type="button" class="editor-chip editor-chip--ghost" data-we="cancel" data-i18n="editor.weCancel">取消</button>
+              </div>
+            </div>
+          </div>
+<label class="field" hidden>
             <span><span data-i18n="editor.condition">天气描述</span><em>*</em></span>
-            <input name="condition" type="text" maxlength="16" required placeholder="例如：双日落">
+            <input name="condition" type="text" maxlength="16" required placeholder="例如：双日落" data-i18n-placeholder="editor.ph.condition">
           </label>
-          <label class="field">
+          <label class="field" hidden>
             <span data-i18n="editor.icon">天气图标</span>
             <select name="icon">
-              <option value="clear">晴</option>
-              <option value="clouds" selected>多云</option>
-              <option value="rain">雨</option>
-              <option value="drizzle">毛毛雨</option>
-              <option value="sleet">雨夹雪</option>
-              <option value="storm">雷暴</option>
-              <option value="snow">雪</option>
-              <option value="blizzard">暴风雪</option>
-              <option value="hail">冰雹</option>
-              <option value="fog">雾</option>
-              <option value="tornado">龙卷风</option>
-              <option value="haze">雾霾</option>
-              <option value="dust">沙尘</option>
-              <option value="ash">火山灰</option>
-              <option value="heat">炙烤</option>
-              <option value="frost">霜冻</option>
-              <option value="ice">冰晶</option>
-              <option value="wind">大风</option>
-              <option value="calm">静风</option>
-              <option value="methane">甲烷雨</option>
-              <option value="acid">酸雨</option>
-              <option value="geyser">喷泉</option>
-              <option value="aurora">极光</option>
-              <option value="diamond">钻石雨</option>
-              <option value="sun">恒星</option>
+              <option value="clear" data-i18n="editor.iconOpt.clear">晴</option>
+              <option value="clouds" selected data-i18n="editor.iconOpt.clouds">多云</option>
+              <option value="rain" data-i18n="editor.iconOpt.rain">雨</option>
+              <option value="drizzle" data-i18n="editor.iconOpt.drizzle">毛毛雨</option>
+              <option value="sleet" data-i18n="editor.iconOpt.sleet">雨夹雪</option>
+              <option value="storm" data-i18n="editor.iconOpt.storm">雷暴</option>
+              <option value="snow" data-i18n="editor.iconOpt.snow">雪</option>
+              <option value="blizzard" data-i18n="editor.iconOpt.blizzard">暴风雪</option>
+              <option value="hail" data-i18n="editor.iconOpt.hail">冰雹</option>
+              <option value="fog" data-i18n="editor.iconOpt.fog">雾</option>
+              <option value="tornado" data-i18n="editor.iconOpt.tornado">龙卷风</option>
+              <option value="haze" data-i18n="editor.iconOpt.haze">雾霾</option>
+              <option value="dust" data-i18n="editor.iconOpt.dust">沙尘</option>
+              <option value="ash" data-i18n="editor.iconOpt.ash">火山灰</option>
+              <option value="heat" data-i18n="editor.iconOpt.heat">炙烤</option>
+              <option value="frost" data-i18n="editor.iconOpt.frost">霜冻</option>
+              <option value="ice" data-i18n="editor.iconOpt.ice">冰晶</option>
+              <option value="wind" data-i18n="editor.iconOpt.wind">大风</option>
+              <option value="calm" data-i18n="editor.iconOpt.calm">静风</option>
+              <option value="methane" data-i18n="editor.iconOpt.methane">甲烷雨</option>
+              <option value="acid" data-i18n="editor.iconOpt.acid">酸雨</option>
+              <option value="geyser" data-i18n="editor.iconOpt.geyser">喷泉</option>
+              <option value="aurora" data-i18n="editor.iconOpt.aurora">极光</option>
+              <option value="diamond" data-i18n="editor.iconOpt.diamond">钻石雨</option>
+              <option value="sun" data-i18n="editor.iconOpt.sun">恒星</option>
             </select>
+          </label>
+          <label class="field" hidden>
+            <span data-i18n="editor.conditionDetail">天气细节</span>
+            <input name="conditionDetail" type="text" maxlength="20" placeholder="例如：持续 4 小时" data-i18n-placeholder="editor.ph.conditionDetail">
+          </label>
+          <label class="field" hidden>
+            <span data-i18n="editor.secondaryCondition">次天气</span>
+            <input name="secondaryCondition" type="text" maxlength="16" placeholder="例如：薄云" data-i18n-placeholder="editor.ph.secondaryCondition">
+          </label>
+          <label class="field" hidden>
+            <span data-i18n="editor.secondaryIcon">次天气图标</span>
+            <select name="secondaryIcon" data-clone-icons="1"></select>
           </label>
           <label class="field">
             <span data-i18n="editor.pressure">气压</span>
@@ -452,7 +616,7 @@
           </label>
           <label class="field field--wide">
             <span data-i18n="editor.fact">观测笔记</span>
-            <textarea name="fact" rows="2" maxlength="120" placeholder="写一句关于这里的描述"></textarea>
+            <textarea name="fact" rows="2" maxlength="120" placeholder="写一句关于这里的描述" data-i18n-placeholder="editor.ph.fact"></textarea>
           </label>
         </div>
 
@@ -484,42 +648,42 @@
           <label class="field">
             <span data-i18n="editor.effect">粒子效果</span>
             <select name="effect">
-              <option value="clouds">云</option>
-              <option value="rain">雨</option>
-              <option value="storm">风暴</option>
-              <option value="snow">雪</option>
-              <option value="ice">冰晶</option>
-              <option value="dust">沙尘</option>
-              <option value="ash">火山灰</option>
-              <option value="wind">风</option>
-              <option value="geyser">喷泉</option>
-              <option value="diamond">钻石雨</option>
-              <option value="corona">恒星粒子</option>
-              <option value="none">无</option>
+              <option value="clouds" data-i18n="editor.effectOpt.clouds">云</option>
+              <option value="rain" data-i18n="editor.effectOpt.rain">雨</option>
+              <option value="storm" data-i18n="editor.effectOpt.storm">风暴</option>
+              <option value="snow" data-i18n="editor.effectOpt.snow">雪</option>
+              <option value="ice" data-i18n="editor.effectOpt.ice">冰晶</option>
+              <option value="dust" data-i18n="editor.effectOpt.dust">沙尘</option>
+              <option value="ash" data-i18n="editor.effectOpt.ash">火山灰</option>
+              <option value="wind" data-i18n="editor.effectOpt.wind">风</option>
+              <option value="geyser" data-i18n="editor.effectOpt.geyser">喷泉</option>
+              <option value="diamond" data-i18n="editor.effectOpt.diamond">钻石雨</option>
+              <option value="corona" data-i18n="editor.effectOpt.corona">恒星粒子</option>
+              <option value="none" data-i18n="editor.effectOpt.none">无</option>
             </select>
           </label>
           <label class="field">
             <span data-i18n="editor.terrain">地表</span>
             <select name="terrain">
-              <option value="mountains">山脉</option>
-              <option value="dunes">沙丘</option>
-              <option value="ice">冰原</option>
-              <option value="sea">海面</option>
-              <option value="gas">气态（无地表）</option>
+              <option value="mountains" data-i18n="editor.terrainOpt.mountains">山脉</option>
+              <option value="dunes" data-i18n="editor.terrainOpt.dunes">沙丘</option>
+              <option value="ice" data-i18n="editor.terrainOpt.ice">冰原</option>
+              <option value="sea" data-i18n="editor.terrainOpt.sea">海面</option>
+              <option value="gas" data-i18n="editor.terrainOpt.gas">气态（无地表）</option>
             </select>
           </label>
           <label class="field">
             <span data-i18n="editor.orb">天际行星</span>
             <select name="orb">
-              <option value="none">无</option>
-              <option value="smooth">光滑球体</option>
-              <option value="bands">条纹气态</option>
-              <option value="ringed">带环行星</option>
+              <option value="none" data-i18n="editor.orbOpt.none">无</option>
+              <option value="smooth" data-i18n="editor.orbOpt.smooth">光滑球体</option>
+              <option value="bands" data-i18n="editor.orbOpt.bands">条纹气态</option>
+              <option value="ringed" data-i18n="editor.orbOpt.ringed">带环行星</option>
             </select>
           </label>
           <label class="field">
             <span><span data-i18n="editor.atmosphere">大气成分</span><small data-i18n="editor.atmosphereHint">可选，逗号分隔</small></span>
-            <input name="atmosphere" type="text" maxlength="60" placeholder="例如：氮气 92, 甲烷 5">
+            <input name="atmosphere" type="text" maxlength="60" placeholder="例如：氮气 92, 甲烷 5" data-i18n-placeholder="editor.ph.atmosphere">
           </label>
         </div>
 
@@ -537,7 +701,7 @@
     </div>
   </dialog>
 
-  <dialog class="modal" id="settings-dialog" aria-labelledby="settings-title">
+  <dialog class="modal modal--slide-top" id="settings-dialog" aria-labelledby="settings-title">
     <div class="modal__panel modal__panel--settings">
       <header class="modal__head">
         <div>
@@ -550,14 +714,25 @@
         </button>
       </header>
 
-      <div class="settings-tabs" role="tablist" aria-label="设置分类" data-i18n-aria="settings.tabsAria">
-        <button type="button" role="tab" data-tab="data" class="is-active" aria-selected="true" data-i18n="settings.tabData">天气数据</button>
-        <button type="button" role="tab" data-tab="language" aria-selected="false" data-i18n="settings.tabLanguage">语言</button>
-        <button type="button" role="tab" data-tab="sponsor" aria-selected="false" data-i18n="settings.tabSponsor">赞助</button>
-        <button type="button" role="tab" data-tab="about" aria-selected="false" data-i18n="settings.tabAbout">关于</button>
-      </div>
-
-      <div class="settings-body">
+      <div class="sidenav-layout settings-layout">
+        <nav class="sidenav sidenav--tabs" data-sidenav data-sidenav-mode="tabs" data-settings-tabs role="tablist" aria-label="设置分类" data-i18n-aria="settings.tabsAria">
+          <button type="button" class="sidenav__toggle" data-sidenav-toggle aria-expanded="true" aria-label="收起 / 展开栏目" data-i18n-aria="sidenav.toggleAria">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"></path></svg>
+          </button>
+          <button type="button" role="tab" class="sidenav__item is-active" data-tab="data" data-sidenav-icon="cloud" aria-selected="true">
+            <span class="sidenav__label" data-i18n="settings.tabData">天气数据</span>
+          </button>
+          <button type="button" role="tab" class="sidenav__item" data-tab="language" data-sidenav-icon="globe" aria-selected="false">
+            <span class="sidenav__label" data-i18n="settings.tabLanguage">语言</span>
+          </button>
+          <button type="button" role="tab" class="sidenav__item" data-tab="sponsor" data-sidenav-icon="heart" aria-selected="false">
+            <span class="sidenav__label" data-i18n="settings.tabSponsor">赞助</span>
+          </button>
+          <button type="button" role="tab" class="sidenav__item" data-tab="about" data-sidenav-icon="info" aria-selected="false">
+            <span class="sidenav__label" data-i18n="settings.tabAbout">关于</span>
+          </button>
+        </nav>
+        <div class="settings-body sidenav-body">
         <section class="settings-tab-panel" data-panel="data">
           <p class="settings-hint settings-hint--earth" id="earth-hint" data-i18n="settings.earthHint">真实天气只作用于「地球」观测站；切到地球即可看到变化。</p>
           <label class="switch-row">
@@ -574,7 +749,9 @@
               <h3 data-i18n="settings.locationTitle">观测位置</h3>
               <button class="text-link" id="use-my-location" type="button" data-i18n="settings.useMyLocation">使用我的位置</button>
             </div>
-            <p class="settings-location" id="settings-location" data-i18n="settings.locationEmpty">尚未设置，地球将显示虚构的太平洋观测站数据。</p>
+            <p class="settings-location" id="settings-location" data-i18n-skip>尚未设置，地球将显示虚构的太平洋观测站数据。</p>
+            <div class="saved-places" id="saved-places" hidden></div>
+            <button class="text-link saved-places__save" id="save-current-location" type="button" data-i18n="settings.savePlace">保存当前定位</button>
             <label class="search-field search-field--settings">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4"></circle><path d="m16 16 4.2 4.2"></path></svg>
               <input id="city-search" type="search" placeholder="搜索城市，例如：上海" data-i18n-placeholder="settings.cityPlaceholder" autocomplete="off" aria-label="搜索城市">
@@ -607,6 +784,38 @@
             </label>
             <p class="settings-hint" id="provider-docs"></p>
           </section>
+        <section class="settings-block">
+          <div class="settings-block__head">
+            <h3 data-i18n="settings.qualityTitle">画面质量</h3>
+            <button class="text-link" id="quality-recommend" type="button" data-i18n="settings.qualityRecommend">按屏幕推荐</button>
+          </div>
+          <div class="quality-presets" id="quality-preset" role="group" aria-label="画质预设">
+            <button type="button" class="quality-chip" data-quality="high" data-i18n="settings.qualityHigh">高</button>
+            <button type="button" class="quality-chip" data-quality="medium" data-i18n="settings.qualityMedium">中</button>
+            <button type="button" class="quality-chip" data-quality="low" data-i18n="settings.qualityLow">低</button>
+            <span class="quality-chip quality-chip--custom" id="quality-custom" data-i18n="settings.qualityCustom">自定义</span>
+          </div>
+          <label class="field">
+            <span data-i18n="settings.qualityDpr">渲染分辨率</span>
+            <input id="quality-dpr" type="range" min="0.5" max="1.5" step="0.05">
+            <output id="quality-dpr-value">1.00×</output>
+          </label>
+          <label class="field">
+            <span data-i18n="settings.qualityFps">场景帧率</span>
+            <input id="quality-fps" type="range" min="10" max="60" step="1">
+            <output id="quality-fps-value">24 fps</output>
+          </label>
+          <div class="switch-row quality-idle-row">
+            <span class="switch-copy">
+              <strong data-i18n="settings.qualityIdle">空闲时自动降帧</strong>
+              <small data-i18n="settings.qualityIdleHint">5 秒无操作后降到 15fps，移动鼠标立即恢复</small>
+            </span>
+            <input type="checkbox" id="quality-idle" class="switch-input">
+            <span class="switch-track" aria-hidden="true"><i></i></span>
+          </div>
+          <p class="settings-hint" data-i18n="settings.qualityHint">分辨率越低越省电：2K 屏建议 1.0，4K 建议 0.75。文字与卡片始终清晰，只有背景云层受影响。</p>
+<p class="settings-hint quality-live-hint" id="quality-live" data-i18n-skip>—</p>
+        </section>
         </section>
 
         <section class="settings-tab-panel" data-panel="language" hidden>
@@ -639,12 +848,12 @@
         <section class="settings-tab-panel" data-panel="about" hidden>
           <section class="settings-block settings-block--cache">
             <div class="settings-block__head">
-              <h3>缓存</h3>
-              <button class="text-link" id="cache-refresh" type="button">刷新</button>
-              <button class="text-link" id="cache-open" type="button">打开文件夹</button>
-              <button class="text-link" id="cache-prune" type="button">清理未使用</button>
+              <h3 data-i18n="settings.cacheTitle">缓存</h3>
+              <button class="text-link" id="cache-refresh" type="button" data-i18n="settings.cacheRefresh">刷新</button>
+              <button class="text-link" id="cache-open" type="button" data-i18n="settings.cacheOpen">打开文件夹</button>
+              <button class="text-link" id="cache-prune" type="button" data-i18n="settings.cachePrune">清理未使用</button>
             </div>
-            <p class="settings-location" id="cache-usage">统计中…</p>
+            <p class="settings-location" id="cache-usage" data-i18n="settings.cacheCounting">统计中…</p>
           </section>
           <div class="about-card">
             <div class="about-brand">
@@ -655,10 +864,15 @@
               <div><dt data-i18n="about.version">版本</dt><dd id="about-version">1.0.0</dd></div>
               <div><dt>Electron</dt><dd id="about-electron">—</dd></div>
               <div><dt>Chromium</dt><dd id="about-chrome">—</dd></div>
+              <div><dt data-i18n="about.dataDir">数据目录</dt><dd id="about-data-dir">—</dd></div>
             </dl>
             <div class="about-update">
               <button class="ghost-btn about-update__btn" id="check-update" type="button" data-i18n="about.checkUpdate">检查更新</button>
               <p class="settings-hint about-update__status" id="update-status" role="status" aria-live="polite"></p>
+            </div>
+            <div class="about-update">
+              <button class="ghost-btn about-update__btn" id="uninstall-app" type="button" data-i18n="about.uninstall">卸载</button>
+              <p class="settings-hint" data-i18n="about.uninstallHint">卸载前会询问是否保留数据。</p>
             </div>
             <p class="about-text" data-i18n="about.text">XenoWeather 是一个虚构的太阳系天气体验：15 个观测站、多种天气场景、可自定义星球，以及接入真实天气的地球观测站。</p>
             <div class="about-social" role="group" aria-label="关注作者">
@@ -680,14 +894,31 @@
                   <path fill="currentColor" d="M15.4 3h-2.9v11.3a2.6 2.6 0 1 1-2.1-2.55V8.7a5.7 5.7 0 1 0 5 5.65V8.2a6.4 6.4 0 0 0 3.6 1.1V6.4a3.7 3.7 0 0 1-3.6-3.4z"/>
                 </svg>
               </a>
+              <a class="social-link" href="https://m.tb.cn/h.jHyrIWV?tk=xeyv6PpPonN" target="_blank" rel="noreferrer" aria-label="闲鱼" data-i18n-aria="about.xianyu">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="currentColor" d="M3.4 6.2h7.1c.3 1.9.9 3.6 1.9 5.1-1.2 1-2.6 1.8-4.1 2.4l-.6-1.6c1.2-.5 2.3-1.1 3.2-1.9-.7-1-1.1-2.1-1.4-3.3H6.9v9.7h10.9V6.2h2.2v11.4H4.7V8.3H3.4z"/>
+                  <path fill="currentColor" d="M13.6 15.9c1.1.8 2.4 1.4 3.8 1.7l.5-1.5c-1.2-.2-2.3-.7-3.2-1.3z"/>
+                </svg>
+              </a>
+            </div>
+            <p class="settings-hint" data-i18n="about.sponsorEarly">赞助可提前体验一个版本，历史版本可在 GitHub 上下载。</p>
+            <div class="about-feedback">
+              <p class="settings-hint" data-i18n="about.feedback">有什么问题或想法，欢迎通过以下方式反馈：</p>
+              <p class="about-links about-feedback__links">
+                <a href="mailto:13707545998@163.com">13707545998@163.com</a>
+                <span>·</span>
+                <span data-i18n="about.feedbackQQ">QQ：1569075545</span>
+                <span>·</span>
+                <a href="https://github.com/gebilaowang66662" target="_blank" rel="noreferrer">GitHub</a>
+              </p>
             </div>
             <p class="about-text" data-i18n="about.disclaimer">所有虚构天气、预警与观测时序仅供娱乐，请勿用于星际航行。</p>
             <p class="about-links">
               <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
               <span>·</span>
-              <a href="https://dev.qweather.com/" target="_blank" rel="noreferrer">和风天气</a>
+              <a href="https://dev.qweather.com/" target="_blank" rel="noreferrer" data-i18n="settings.sourcesQWeather">和风天气</a>
               <span>·</span>
-              <a href="https://docs.caiyunapp.com/" target="_blank" rel="noreferrer">彩云天气</a>
+              <a href="https://docs.caiyunapp.com/" target="_blank" rel="noreferrer" data-i18n="settings.sourcesCaiyun">彩云天气</a>
               <span>·</span>
               <a href="https://openweathermap.org/" target="_blank" rel="noreferrer">OpenWeatherMap</a>
             </p>
@@ -700,6 +931,7 @@
               <h3 data-i18n="settings.sponsorTitle">赞助支持</h3>
             </div>
             <p class="settings-hint" data-i18n="settings.sponsorIntro">XenoWeather 是免费的娱乐小工具。如果它让你会心一笑，欢迎请作者喝杯咖啡。</p>
+            <p class="settings-hint" data-i18n="settings.sponsorEarly">赞助可提前体验一个版本，历史版本可在 GitHub 上下载。</p>
             <div class="sponsor-grid">
               <figure class="sponsor-card">
                 <img src="assets/sponsor/wechat.png" alt="微信支付收款码" loading="lazy">
@@ -717,10 +949,18 @@
                   <button class="ghost-btn sponsor-link" type="button" data-pay="alipay" data-i18n="settings.openAlipay">打开支付宝打赏</button>
                 </figcaption>
               </figure>
+              <figure class="sponsor-card">
+                <img src="assets/sponsor/xianyu.png" alt="闲鱼二维码" loading="lazy">
+                <figcaption>
+                  <strong data-i18n="settings.sponsorXianyu">闲鱼</strong>
+                  <small data-i18n="settings.sponsorXianyuNote">赞助可提前体验一个版本</small>
+                  <a class="ghost-btn sponsor-link" href="https://m.tb.cn/h.jHyrIWV?tk=xeyv6PpPonN" target="_blank" rel="noopener" data-pay="xianyu" data-i18n="settings.openXianyu">打开闲鱼主页</a>
+                </figcaption>
+              </figure>
             </div>
-            <p class="settings-hint" data-i18n="settings.sponsorNote">赞助完全自愿，不解锁任何功能，也不影响后续更新。</p>
           </div>
         </section>
+      </div>
       </div>
     </div>
   </dialog>
@@ -792,13 +1032,18 @@
     <div class="noscript">XenoWeather 需要启用 JavaScript 才能生成异星天气。</div>
   </noscript>
 
-  <script src="js/data.js"></script>
-  <script src="js/bodies.js"></script>
-  <script src="js/science.js"></script>
-  <script src="js/store.js"></script>
-  <script src="js/viewport.js"></script>
-  <script src="js/i18n.js"></script>
-  <script src="js/i18n-scene.js"></script>
+<script src="js/data.js"></script>
+<script src="js/bodies.js"></script>
+<script src="js/science.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/weather-tags.js"></script>
+<script src="js/schema.js"></script>
+<script src="js/events.js"></script>
+<script src="js/store.js"></script>
+<script src="js/viewport.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/text.js"></script>
+<script src="js/i18n-scene.js"></script>
   <script src="js/i18n-places.js"></script>
   <script src="js/cities.js"></script>
   <script src="js/washgl.js"></script>
@@ -807,9 +1052,19 @@
   <script src="js/weather.js"></script>
   <script src="js/sky.js"></script>
   <script src="js/scenewgl.js"></script>
-  <script src="js/body-types.js"></script>
-  <script src="js/station-editor.js"></script>
-  <script src="js/settings.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/weather-presets.js"></script>
+<script src="js/body-types.js"></script>
+<script src="js/station-editor.js"></script>
+<script src="js/share.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/lighting.js"></script>
+<script src="js/app.js"></script>
+<script src="js/layers.js"></script>
+<script src="js/planet3d.js"></script>
+<script src="js/ambience.js"></script>
+<script src="js/viewing.js"></script>
+<script src="js/space.js"></script>
+<script src="js/sidenav.js"></script>
 </body>
 </html>

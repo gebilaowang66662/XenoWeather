@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    XenoWeather — a fictional solar-system weather experience
    ========================================================= */
 
@@ -856,6 +856,12 @@ body[data-id="mars"] .lava {
 .round-btn:active,
 .close-btn:active {
   transform: scale(0.97);
+}
+
+.destination-btn .btn-label-hover,
+.unit-btn .btn-label-hover {
+  /* English labels are longer words; never let them wrap or get clipped. */
+  white-space: nowrap;
 }
 
 .unit-btn {
@@ -1811,9 +1817,9 @@ body[data-id="mars"] .lava {
     ),
     linear-gradient(
       150deg,
-      var(--c1) 0%,
-      var(--c2) 52%,
-      var(--c3) 100%
+      var(--c1, #1d2a38) 0%,
+      var(--c2, #274b6b) 52%,
+      var(--c3, #101820) 100%
     );
   color: #fff;
   text-align: left;
@@ -3865,4 +3871,123 @@ body[data-body-type='cluster'] .orb::before {
 body[data-body-type='cluster'][data-body-variant='supercluster'] .orb::before,
 body[data-body-type='cluster'][data-body-variant='super'] .orb::before {
   filter: brightness(1.4) contrast(1.05);
+}
+
+/* Android WebView: 15 gradient cards each got their own composited layer and the
+   GPU ran out of tiles while scrolling, which showed up as blank (often the last
+   one, Pluto). Keep them in the normal paint path and drop the entry animation. */
+@media (max-width: 700px), (pointer: coarse) {
+  .dest-card {
+    will-change: auto;
+    transform: none;
+    backface-visibility: visible;
+  }
+
+  .dest-card,
+  .dest-card * {
+    animation: none !important;
+  }
+
+  .dest-card {
+    contain: layout style;
+  }
+}
+/* Big dialogs (dossier, station list, settings) reuse the forecast sheet
+   motion: the panel rises from the bottom on open and slides back on close. */
+.modal--slide[open] .modal__panel {
+  animation: sheetUp 0.34s var(--ease-out) both;
+}
+
+.modal--slide.is-closing .modal__panel {
+  animation: sheetDown 0.14s ease forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal--slide[open] .modal__panel,
+  .modal--slide.is-closing .modal__panel {
+    animation: none !important;
+  }
+}
+
+/* The settings panel drops in from above: it is opened from the top bar, so
+   the motion starts where the finger came from. */
+@keyframes modalDropIn {
+  from {
+    opacity: 0.55;
+    transform: translateY(-64px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes modalLiftOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-72px);
+  }
+}
+
+.modal--slide-top[open] .modal__panel {
+  animation: modalDropIn 0.34s var(--ease-out) both;
+}
+
+.modal--slide-top.is-closing .modal__panel {
+  animation: modalLiftOut 0.14s ease forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal--slide-top[open] .modal__panel,
+  .modal--slide-top.is-closing .modal__panel {
+    animation: none !important;
+  }
+}
+
+/* Saved observation points under the location line. */
+.saved-places {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+
+.saved-place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.saved-place.is-active {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.saved-place__use {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+
+.saved-place__remove {
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+}
+
+.saved-places__save {
+  margin-top: 2px;
 }

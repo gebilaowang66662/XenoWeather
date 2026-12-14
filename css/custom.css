@@ -52,7 +52,20 @@
   color: #fff;
   text-align: left;
   cursor: pointer;
-  isolation: isolate;
+  /* Exactly the same paint as the big destination cards. */
+  background:
+    radial-gradient(
+      ellipse at 74% 2%,
+      rgba(255, 255, 255, 0.26),
+      transparent 52%
+    ),
+    linear-gradient(
+      150deg,
+      var(--c1, #1d2a38) 0%,
+      var(--c2, #274b6b) 52%,
+      var(--c3, #101820) 100%
+    ),
+    #14202c;
   transition:
     transform 0.22s var(--ease-out),
     border-color 0.2s ease,
@@ -63,7 +76,8 @@
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
+  pointer-events: none;
   background: linear-gradient(
     180deg,
     rgba(0, 0, 0, 0.05) 8%,
@@ -166,7 +180,8 @@
 
 .custom-card.is-selected {
   border-color: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 62%, transparent);
+  /* color-mix() is not supported by every WebView; a plain ring is safer. */
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .custom-card__check {
@@ -201,4 +216,19 @@
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+
+/* Lift only the text above the scrim; the top row and the buttons are already
+   absolutely positioned and must keep that. */
+.custom-card__top,
+.custom-card__edit,
+.custom-card__check {
+  z-index: 2;
+}
+
+.custom-card__name,
+.custom-card__site {
+  position: relative;
+  z-index: 1;
 }

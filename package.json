@@ -1,12 +1,14 @@
 {
   "name": "xenoweather",
-  "version": "1.10.88",
+  "version": "1.10.235",
   "private": true,
   "author": "XenoWeather",
   "description": "XenoWeather — fictional solar-system weather, with real Earth weather via multiple providers",
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
+    "test": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/regress.ps1",
+    "test:verbose": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/regress.ps1 -All",
     "dist:dir": "\"C:\\Users\\gebilaowang66662\\node_modules\\.bin\\electron-builder.cmd\" --win --x64 --dir",
     "dist": "\"C:\\Users\\gebilaowang66662\\node_modules\\.bin\\electron-builder.cmd\" --win --x64 zip",
     "dist:portable": "\"C:\\Users\\gebilaowang66662\\node_modules\\.bin\\electron-builder.cmd\" --win --x64 portable"

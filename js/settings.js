@@ -19,6 +19,17 @@
       close: $('#close-settings'),
       toggle: $('#real-weather-toggle'),
       location: $('#settings-location'),
+      savedPlaces: $('#saved-places'),
+      savePlace: $('#save-current-location'),
+      qualityPreset: $('#quality-preset'),
+      qualityDpr: $('#quality-dpr'),
+      qualityDprValue: $('#quality-dpr-value'),
+      qualityFps: $('#quality-fps'),
+      qualityFpsValue: $('#quality-fps-value'),
+      qualityIdle: $('#quality-idle'),
+      qualityCustom: $('#quality-custom'),
+      qualityRecommend: $('#quality-recommend'),
+      qualityLive: $('#quality-live'),
       citySearch: $('#city-search'),
       cityResults: $('#city-results'),
       cityHint: $('#city-hint'),
@@ -35,12 +46,14 @@
       proxyField: $('#provider-proxy-field'),
       proxyInput: $('#api-proxy'),
       refresh: $('#refresh-weather'),
-      tabs: document.querySelector('.settings-tabs'),
+      tabs: document.querySelector('[data-settings-tabs]'),
       panels: document.querySelectorAll('.settings-tab-panel'),
       languageSwitch: $('#language-switch'),
       aboutVersion: $('#about-version'),
       aboutElectron: $('#about-electron'),
       aboutChrome: $('#about-chrome'),
+      aboutDataDir: $('#about-data-dir'),
+      uninstallApp: $('#uninstall-app'),
       checkUpdate: $('#check-update'),
       updateStatus: $('#update-status')
     };
@@ -126,7 +139,14 @@
     renderProviderDetail();
   }
 
+  function refreshI18n() {
+    if (window.XenoI18n && window.XenoI18n.apply && dom.dialog) {
+      window.XenoI18n.apply(dom.dialog);
+    }
+  }
+
   function renderProviderDetail() {
+    refreshI18n();
     const meta = providerMeta();
     const id = settings().provider || 'open-meteo';
     const creds = credentialsOf(id);
@@ -150,13 +170,15 @@
     }
     if (dom.keyLabel) {
       dom.keyLabel.textContent =
-        id === 'caiyun' ? '彩云 Token' : 'API Key';
+        id === 'caiyun'
+          ? i18nText('settings.caiyunToken', '彩云 Token')
+          : 'API Key';
     }
     if (dom.keyInput) {
       dom.keyInput.value = creds.key;
       dom.keyInput.placeholder = meta.needsKey
-        ? '粘贴官网生成的 Key，只保存在本机'
-        : '该提供商无需 Key';
+        ? i18nText('settings.keyStored', '粘贴官网生成的 Key，只保存在本机')
+        : i18nText('settings.keyNotNeeded', '该提供商无需 Key');
       dom.keyInput.disabled = !meta.needsKey;
     }
     if (dom.hostField) {
@@ -164,14 +186,16 @@
     }
     if (dom.hostLabel) {
       dom.hostLabel.textContent =
-        id === 'openweathermap' ? 'API Host（可选，默认官方）' : 'API Host';
+        id === 'openweathermap'
+          ? i18nText('settings.hostLabelOptional', 'API Host（可选，默认官方）')
+          : 'API Host';
     }
     if (dom.hostInput) {
       dom.hostInput.value = creds.host;
       dom.hostInput.placeholder =
         id === 'openweathermap'
-          ? 'api.openweathermap.org（官方）'
-          : '例如 abcd.re.qweatherapi.com';
+          ? i18nText('settings.hostOfficial', 'api.openweathermap.org（官方）')
+          : i18nText('settings.hostExample', '例如 abcd.re.qweatherapi.com');
     }
     if (dom.proxyField) {
       // A native shell (Android / Electron) bypasses CORS on its own, so the
@@ -193,16 +217,30 @@
       : zh;
   }
 
+  // Dictionary lookup with a Chinese fallback: used by the strings that are
+  // built in JS rather than in the markup.
+  function i18nText(key, fallback, vars) {
+    if (window.XenoI18n && window.XenoI18n.t) {
+      const value = window.XenoI18n.t(key, vars);
+      if (value) return value;
+    }
+    return fallback || key;
+  }
   function placeText(place, key) {
     const english =
       window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en';
     if (!english || !place) return place ? place[key] : '';
     const value = place[key + 'En'];
-    return value || place[key] || '';
+    if (value) return value;
+    if (key === 'name' && place.name === '我的位置') {
+      return i18nText('settings.myLocation', '我的位置');
+    }
+    return place[key] || '';
   }
 
   function renderLocation() {
     const current = settings();
+    renderSavedPlaces();
     if (!dom.location) return;
     if (current.location) {
       const place = current.location;
@@ -224,8 +262,117 @@
     if (dom.toggle) dom.toggle.checked = Boolean(current.realWeather);
   }
 
+  function placeLabel(place) {
+    if (!place) return '';
+    return place.alias || placeText(place, 'name') || place.name || '';
+  }
+
+  const QUALITY_PRESETS = {
+    high: { dpr: 1.5, fps: 30 },
+    medium: { dpr: 1, fps: 24 },
+    low: { dpr: 0.75, fps: 15 }
+  };
+
+  function qualitySettings() {
+    const stored = settings().quality;
+    const base = QUALITY_PRESETS.medium;
+    return Object.assign({ preset: 'medium', dpr: base.dpr, fps: base.fps, idle: true }, stored || {});
+  }
+
+  function renderQuality() {
+    const q = qualitySettings();
+    if (dom.qualityDpr) dom.qualityDpr.value = String(q.dpr);
+    if (dom.qualityFps) dom.qualityFps.value = String(q.fps);
+    if (dom.qualityIdle) dom.qualityIdle.checked = q.idle !== false;
+    if (dom.qualityDprValue) dom.qualityDprValue.textContent = Number(q.dpr).toFixed(2) + '×';
+    if (dom.qualityFpsValue) dom.qualityFpsValue.textContent = Math.round(q.fps) + ' fps';
+    if (dom.qualityPreset) {
+      dom.qualityPreset.querySelectorAll('[data-quality]').forEach((chip) => {
+        chip.classList.toggle('is-active', chip.dataset.quality === q.preset);
+      });
+    }
+    if (dom.qualityCustom) dom.qualityCustom.hidden = q.preset !== 'custom';
+    document.body.dataset.quality = q.preset || 'custom';
+    qualityReadout();
+  }
+
+  function qualityReadout() {
+    const scene = document.querySelector(".scene-gl");
+    const stars = document.querySelector(".weather-canvas");
+    if (!dom.qualityDprValue) return;
+    const parts = [];
+    if (scene) parts.push("天空 " + scene.width + "×" + scene.height);
+    if (stars) parts.push("星空 " + stars.width + "×" + stars.height);
+    if (dom.qualityLive) dom.qualityLive.textContent = parts.join("   ");
+  }
+
+  function applyQuality(patch) {
+    const next = Object.assign(qualitySettings(), patch);
+    save({ quality: next });
+    renderQuality();
+    document.dispatchEvent(new CustomEvent('xeno:quality-changed'));
+    window.setTimeout(qualityReadout, 60);
+  }
+
+  function renderSavedPlaces() {
+    if (!dom.savedPlaces) return;
+    const store = window.XenoStore;
+    const list =
+      store && typeof store.getSavedLocations === 'function'
+        ? store.getSavedLocations()
+        : [];
+    const current = settings().location;
+    const currentKey =
+      current && Number.isFinite(Number(current.lat))
+        ? Number(current.lat).toFixed(3) + ',' + Number(current.lon).toFixed(3)
+        : '';
+    if (!list.length) {
+      dom.savedPlaces.hidden = true;
+      dom.savedPlaces.innerHTML = '';
+      return;
+    }
+    dom.savedPlaces.hidden = false;
+    dom.savedPlaces.innerHTML = list
+      .map((item) => {
+        const active = item.key === currentKey;
+        const meta = [placeText(item, 'admin'), placeText(item, 'country')]
+          .filter(Boolean)
+          .join(' · ');
+        return `
+          <div class="city-row saved-place${active ? ' is-active' : ''}" data-key="${item.key}">
+            <button class="saved-place__use" type="button" data-use="${item.key}">
+              <span class="city-row__name">${placeLabel(item)}</span>
+              <span class="city-row__meta">${meta || `${item.lat.toFixed(2)}, ${item.lon.toFixed(2)}`}</span>
+            </button>
+            <button class="text-link saved-place__remove" type="button" data-remove="${item.key}" aria-label="${hintText('删除', 'Remove')}">×</button>
+          </div>`;
+      })
+      .join('');
+  }
+
+  function useSavedPlace(key) {
+    const store = window.XenoStore;
+    if (!store) return;
+    const place = store.getSavedLocations().find((item) => item.key === key);
+    if (!place) return;
+    const location = Object.assign({}, place);
+    delete location.key;
+    save({ location, realWeather: true });
+    renderLocation();
+    if (dom.cityHint) {
+      dom.cityHint.textContent = hintText(
+        `已切换到 ${placeLabel(place)}。`,
+        `Switched to ${placeLabel(place)}.`
+      );
+    }
+  }
+
   let lastResults = [];
   let lastQuery = '';
+
+  // Only the first rows are painted: a 100-row result list janked the phone
+  // while the user was still typing.
+  const RESULT_LIMIT = 20;
 
   function renderResults(list, query) {
     lastResults = Array.isArray(list) ? list : [];
@@ -240,7 +387,8 @@
         : '';
       return;
     }
-    dom.cityResults.innerHTML = list
+    const shown = list.slice(0, RESULT_LIMIT);
+    dom.cityResults.innerHTML = shown
       .map((item) => {
         // The row always carries both languages so switching later keeps working.
         const name = placeText(item, 'name');
@@ -258,6 +406,15 @@
         </button>`;
       })
       .join('');
+    if (list.length > shown.length) {
+      dom.cityResults.insertAdjacentHTML(
+        'beforeend',
+        `<p class="city-empty">${hintText(
+          `仅显示前 ${shown.length} 条（共 ${list.length} 条），继续输入可缩小范围。`,
+          `Showing the first ${shown.length} of ${list.length} — type more to narrow it down.`
+        )}</p>`
+      );
+    }
   }
 
   function selectCity(row) {
@@ -273,6 +430,7 @@
       timezone: 'auto'
     };
     save({ location, realWeather: true });
+    if (window.XenoStore) window.XenoStore.saveLocation(location);
     renderLocation();
     if (dom.cityResults) dom.cityResults.innerHTML = '';
     if (dom.citySearch) dom.citySearch.value = '';
@@ -372,6 +530,7 @@ function showSponsorGuide(pay, saved) {
         timezone: 'auto'
       };
       save({ location, realWeather: true });
+      if (window.XenoStore) window.XenoStore.saveLocation(location);
       renderLocation();
       setHint(
         `已使用当前位置（${lat.toFixed(2)}, ${lon.toFixed(2)}）。`
@@ -463,12 +622,15 @@ function showSponsorGuide(pay, saved) {
 
   function refreshLanguage() {
     renderLocation();
+    renderQuality();
     renderProviders();
     if (lastResults.length) renderResults(lastResults, lastQuery);
   }
 
   // After the keyboard opens only part of the panel is visible; nudge the
   // scroll so the result rows are not hidden underneath it.
+  let lastScrollAt = 0;
+
   function keepResultsVisible() {
     if (!dom.cityResults) return;
     const body = dom.cityResults.closest('.settings-body');
@@ -503,6 +665,42 @@ function showSponsorGuide(pay, saved) {
 
     if (dom.checkUpdate) {
       dom.checkUpdate.addEventListener('click', checkForUpdates);
+    }
+
+    if (dom.savePlace) {
+      dom.savePlace.addEventListener('click', () => {
+        const place = settings().location;
+        if (!place || !window.XenoStore) return;
+        window.XenoStore.saveLocation(place);
+        renderSavedPlaces();
+        if (dom.cityHint) {
+          dom.cityHint.textContent = hintText(
+            `已保存 ${placeLabel(place)}。`,
+            `Saved ${placeLabel(place)}.`
+          );
+        }
+      });
+    }
+
+    if (dom.savedPlaces) {
+      dom.savedPlaces.addEventListener('click', (event) => {
+        const remove = event.target.closest('[data-remove]');
+        if (remove && window.XenoStore) {
+          window.XenoStore.removeSavedLocation(remove.getAttribute('data-remove'));
+          renderSavedPlaces();
+          return;
+        }
+        const use = event.target.closest('[data-use]');
+        if (use) useSavedPlace(use.getAttribute('data-use'));
+      });
+    }
+
+    if (dom.uninstallApp) {
+      dom.uninstallApp.addEventListener('click', () => {
+        if (window.xenoDesktop && typeof window.xenoDesktop.uninstall === 'function') {
+          window.xenoDesktop.uninstall();
+        }
+      });
     }
 
     document.addEventListener('xeno:language-changed', refreshLanguage);
@@ -556,9 +754,13 @@ function showSponsorGuide(pay, saved) {
       save({ provider: dom.providerSelect.value });
       renderProviderDetail();
       if (dom.cityHint) {
-        dom.cityHint.textContent = `已切换到 ${
-          providerMeta().name
-        }，点「立即刷新」重新获取。`;
+        const meta = providerMeta();
+        const english =
+          window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en';
+        const name = english ? meta.nameEn || meta.name : meta.name;
+        dom.cityHint.textContent =
+          i18nText('settings.providerSwitched', '', { provider: name }) ||
+          `已切换到 ${name}，点「立即刷新」重新获取。`;
       }
     });
 
@@ -601,6 +803,9 @@ function showSponsorGuide(pay, saved) {
     if (viewport) {
       viewport.addEventListener('resize', () => {
         if (document.activeElement === dom.citySearch) {
+          const now = Date.now();
+          if (now - lastScrollAt < 450) return;
+          lastScrollAt = now;
           window.setTimeout(scrollSearchIntoView, 80);
         }
       });
@@ -624,6 +829,57 @@ function showSponsorGuide(pay, saved) {
       if (row) selectCity(row);
     });
 
+    if (dom.qualityPreset) {
+      dom.qualityPreset.addEventListener('click', (event) => {
+        const chip = event.target.closest('[data-quality]');
+        if (!chip) return;
+        const preset = QUALITY_PRESETS[chip.dataset.quality];
+        if (!preset) return;
+        applyQuality({ preset: chip.dataset.quality, dpr: preset.dpr, fps: preset.fps });
+      });
+    }
+
+    if (dom.qualityDpr) {
+      dom.qualityDpr.addEventListener('input', () => {
+        applyQuality({ preset: 'custom', dpr: Number(dom.qualityDpr.value) });
+      });
+    }
+
+    if (dom.qualityFps) {
+      dom.qualityFps.addEventListener('input', () => {
+        applyQuality({ preset: 'custom', fps: Number(dom.qualityFps.value) });
+      });
+    }
+
+    const idleRow = document.querySelector('.quality-idle-row');
+    if (idleRow) {
+      idleRow.addEventListener('click', (event) => {
+        // The row is a div: toggle the checkbox ourselves and keep the click
+        // from reaching the dialog (which used to collapse the panel).
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.target === dom.qualityIdle) return;
+        dom.qualityIdle.checked = !dom.qualityIdle.checked;
+        dom.qualityIdle.dispatchEvent(new Event('change', { bubbles: false }));
+      });
+    }
+
+    if (dom.qualityIdle) {
+      dom.qualityIdle.addEventListener('change', (event) => {
+        event.stopPropagation();
+        applyQuality({ idle: dom.qualityIdle.checked });
+      });
+    }
+
+    if (dom.qualityRecommend) {
+      dom.qualityRecommend.addEventListener('click', () => {
+        const screen = Math.max(window.screen.width, window.screen.height) * (window.devicePixelRatio || 1);
+        const dpr = screen >= 3200 ? 0.75 : screen >= 2200 ? 1 : 1.25;
+        applyQuality({ preset: 'custom', dpr });
+        renderQuality();
+      });
+    }
+
     dom.useMyLocation.addEventListener('click', useMyLocation);
 
     dom.refresh.addEventListener('click', () => {
@@ -632,7 +888,12 @@ function showSponsorGuide(pay, saved) {
         dom.toggle.checked = true;
       }
       dispatchChanged();
-      if (dom.cityHint) dom.cityHint.textContent = '正在刷新真实天气…';
+      if (dom.cityHint) {
+        dom.cityHint.textContent = i18nText(
+          'settings.refreshing',
+          '正在刷新真实天气…'
+        );
+      }
     });
 
     document.addEventListener('xeno:weather-status', (event) => {
@@ -640,15 +901,23 @@ function showSponsorGuide(pay, saved) {
       const detail = event.detail || {};
       if (!dom.cityHint) return;
       if (detail.ok) {
-        dom.cityHint.textContent = `已更新：${detail.provider || ''} 获取成功。`;
+        dom.cityHint.textContent =
+          i18nText('settings.weatherUpdated', '', { provider: detail.provider || '' }) ||
+          `已更新：${detail.provider || ''} 获取成功。`;
       } else {
-        dom.cityHint.textContent = `获取失败：${
+        dom.cityHint.textContent = i18nText('settings.weatherFailed', '', {
+          message:
+            detail.message || i18nText('settings.unknownReason', '未知原因')
+        }) || `获取失败：${
           detail.message || '未知原因'
         }。${
           (settings().provider || 'open-meteo') === 'caiyun' &&
           !(window.xenoAndroid && window.xenoAndroid.fetchJson) &&
           typeof window.xenoFetch !== 'function'
-            ? '彩云接口不支持浏览器直连，请填写代理地址。'
+            ? i18nText(
+                'settings.proxyNeeded',
+                '彩云接口不支持浏览器直连，请填写代理地址。'
+              )
             : ''
         }`;
       }
@@ -768,6 +1037,19 @@ function showSponsorGuide(pay, saved) {
     if (dom.aboutChrome) {
       dom.aboutChrome.textContent = desktop ? desktop.chrome : '—';
     }
+    if (dom.aboutDataDir) {
+      dom.aboutDataDir.textContent = '—';
+      if (desktop && typeof desktop.dataDir === 'function') {
+        desktop
+          .dataDir()
+          .then((info) => {
+            dom.aboutDataDir.textContent = (info && info.dir) || '—';
+          })
+          .catch(() => {
+            /* older shell */
+          });
+      }
+    }
     renderLocation();
     renderProviders();
     if (dom.cityHint) {
@@ -794,6 +1076,7 @@ function showSponsorGuide(pay, saved) {
     if (!dom.dialog) return;
     bind();
     renderLocation();
+    renderQuality();
     renderProviders();
   }
 

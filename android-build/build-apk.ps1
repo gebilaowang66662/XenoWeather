@@ -1,4 +1,4 @@
-# XenoWeather Android build script (no Gradle required).
+﻿# XenoWeather Android build script (no Gradle required).
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1
 #   powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1 -SdkPath "D:\AndroidSDK"
@@ -6,8 +6,8 @@
 param(
   [string]$SdkPath = 'E:\(F)GE REN XIB XI\code\AndroidSDK',
   [string]$KeystorePass = 'xenoweather',
-  [string]$VersionName = '1.10.88',
-  [int]$VersionCode = 131,
+  [string]$VersionName = '1.10.235',
+  [int]$VersionCode = 289,
   [int]$TargetSdk = 36,
   [switch]$Debuggable
 )
@@ -34,9 +34,18 @@ Copy-Item (Join-Path $proj 'css') (Join-Path $assetsDst 'css') -Recurse
 Copy-Item (Join-Path $proj 'js') (Join-Path $assetsDst 'js') -Recurse
 New-Item -ItemType Directory -Path (Join-Path $assetsDst 'assets') -Force | Out-Null
 Copy-Item (Join-Path $proj 'assets\favicon.svg') (Join-Path $assetsDst 'assets\favicon.svg')
-Copy-Item (Join-Path $proj 'assets\sponsor') (Join-Path $assetsDst 'assets\sponsor') -Recurse
-Copy-Item (Join-Path $proj 'assets\photos') (Join-Path $assetsDst 'assets\photos') -Recurse
-if (Test-Path (Join-Path $proj 'assets\presets')) {
+  Copy-Item (Join-Path $proj 'assets\sponsor') (Join-Path $assetsDst 'assets\sponsor') -Recurse
+  Copy-Item (Join-Path $proj 'assets\photos') (Join-Path $assetsDst 'assets\photos') -Recurse
+  if (Test-Path (Join-Path $proj 'assets\models3d')) {
+    Copy-Item (Join-Path $proj 'assets\models3d') (Join-Path $assetsDst 'assets\models3d') -Recurse
+  }
+  if (Test-Path (Join-Path $proj 'assets\audio')) {
+    Copy-Item (Join-Path $proj 'assets\audio') (Join-Path $assetsDst 'assets\audio') -Recurse
+  }
+  if (Test-Path (Join-Path $proj 'assets\space')) {
+    Copy-Item (Join-Path $proj 'assets\space') (Join-Path $assetsDst 'assets\space') -Recurse
+  }
+  if (Test-Path (Join-Path $proj 'assets\presets')) {
   if (Test-Path (Join-Path $proj 'assets\stars')) {
   Copy-Item (Join-Path $proj 'assets\stars') (Join-Path $assetsDst 'assets\stars') -Recurse
 }

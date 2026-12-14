@@ -1,0 +1,447 @@
+/* XenoWeather — custom-body share / import dialog. */
+
+.modal__panel--share {
+  width: min(600px, calc(100% - 24px));
+}
+
+.share-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.share-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-block__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.share-block__head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.share-count {
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-code {
+  width: 100%;
+  min-height: 86px;
+  padding: 10px 12px;
+  resize: vertical;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  outline: none;
+}
+
+.share-code:focus {
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-qr {
+  width: max-content;
+  padding: 8px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.share-qr svg {
+  display: block;
+  width: 180px;
+  height: 180px;
+}
+
+.share-qr[hidden] {
+  display: none;
+}
+
+.share-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.share-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.share-preview[hidden] {
+  display: none;
+}
+
+.share-preview__head {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.share-preview__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 34vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.share-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.share-item__swatch {
+  display: inline-flex;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+.share-item__swatch i {
+  flex: 1;
+}
+
+.share-item__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.share-item__text strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.share-item__text small {
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.share-item__flag {
+  flex: none;
+  color: #ffcf7a;
+  font-size: 10px;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.share-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 12px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+}
+
+.share-conflict legend {
+  padding: 0 4px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.share-conflict label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.share-conflict input[type="radio"] {
+  margin: 0;
+  accent-color: var(--accent, #8fd8f5);
+}
+
+.share-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.share-status[hidden] {
+  display: none;
+}
+
+/* The destinations dialog's mini buttons are small; keep the share button the
+   same height so the toolbar stays on one line. */
+#custom-share {
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------
+   Polish: sticky title, roomier fields, smaller QR, clearer preview
+   --------------------------------------------------------------- */
+
+#share-dialog .modal__head {
+  position: sticky;
+  top: -23px;
+  z-index: 3;
+  margin: -23px -23px 16px;
+  padding: 20px 23px 12px;
+  border-radius: 28px 28px 0 0;
+  background: rgb(21, 15, 11);
+  box-shadow: 0 22px 22px -18px rgb(21, 15, 11);
+}
+
+#share-dialog .share-body {
+  gap: 16px;
+}
+
+.share-block__head h3 {
+  font-size: 14px;
+}
+
+.share-code {
+  min-height: 92px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+#share-import-code {
+  min-height: 74px;
+}
+
+.share-code::placeholder {
+  color: rgba(255, 248, 239, 0.3);
+}
+
+.share-note {
+  font-size: 11.5px;
+}
+
+.share-export-note {
+  margin: -4px 0 0;
+  color: var(--accent, #ffcf7a);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.share-export-note[hidden] {
+  display: none;
+}
+
+.share-qr {
+  padding: 8px;
+  border-radius: 14px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+}
+
+.share-qr img {
+  display: block;
+  width: 128px;
+  height: 128px;
+}
+
+.share-qr-save {
+  align-self: flex-start;
+}
+
+.share-preview {
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.share-preview__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.share-preview__clash {
+  color: #ffcf7a;
+  white-space: nowrap;
+}
+
+.share-preview__list {
+  gap: 8px;
+  max-height: 38vh;
+  padding-right: 2px;
+}
+
+.share-item {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.share-item__swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.share-item__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.share-item__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-item__title strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.share-item__type {
+  padding: 1px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.share-item__meta {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.share-item__meta--dim {
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.share-item__flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.share-flag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 207, 122, 0.14);
+  color: #ffcf7a;
+  font-size: 10px;
+  line-height: 1.7;
+}
+
+.share-conflict {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.share-conflict label {
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* Conflict choice: three selectable cards instead of plain radios. */
+.share-conflict {
+  width: 100%;
+}
+
+.share-conflict__options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.share-conflict .share-conflict__option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.share-conflict__option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.share-conflict__option.is-checked {
+  border-color: var(--accent, #ffcf7a);
+  background: rgba(255, 207, 122, 0.12);
+}
+
+.share-conflict__title {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.share-conflict__option.is-checked .share-conflict__title {
+  color: var(--accent, #ffcf7a);
+}
+
+.share-conflict__hint {
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+  .share-conflict__options {
+    grid-template-columns: 1fr;
+  }
+}

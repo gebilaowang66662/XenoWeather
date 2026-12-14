@@ -47,30 +47,231 @@ const INDEX = path.join(ROOT, 'index.html');
 
 app.setName('XenoWeather');
 
-function configureUserData() {
-  const candidates = [
-    path.join(app.getPath('appData'), 'XenoWeather'),
-    path.join(app.getPath('temp'), 'XenoWeather')
-  ];
-  if (app.isPackaged) {
-    candidates.push(path.join(path.dirname(process.execPath), 'XenoWeatherData'));
+
+
+const LEGACY_PROFILE = () => path.join(app.getPath('appData'), 'XenoWeather');
+const PORTABLE_DIR = () =>
+  path.join(path.dirname(process.execPath), 'XenoWeatherData');
+let usingPortableData = false;
+
+function isWritable(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, '.xeno-write-test');
+    fs.writeFileSync(probe, '1');
+    fs.unlinkSync(probe);
+    return true;
+  } catch (error) {
+    return false;
   }
-  for (const dir of candidates) {
+}
+
+// Everything the user cares about. Chromium caches are rebuilt, so the copy
+// skips them.
+const PROFILE_ITEMS = [
+  'Local Storage',
+  'IndexedDB',
+  'Session Storage',
+  'WebStorage',
+  'blob_storage',
+  'media-cache',
+  'Preferences',
+  'window-state.json'
+];
+
+function profileLooksEmpty(dir) {
+  try {
+    return fs.readdirSync(dir).length === 0;
+  } catch (error) {
+    return true;
+  }
+}
+
+function copyProfileItems(from, to) {
+  let copied = 0;
+  for (const name of PROFILE_ITEMS) {
+    const src = path.join(from, name);
+    const dst = path.join(to, name);
+    if (!fs.existsSync(src)) continue;
+    if (fs.existsSync(dst)) continue;
     try {
-      fs.mkdirSync(dir, { recursive: true });
-      const probe = path.join(dir, '.xeno-write-test');
-      fs.writeFileSync(probe, '1');
-      fs.unlinkSync(probe);
-      app.setPath('userData', dir);
-      return dir;
+      fs.cpSync(src, dst, { recursive: true, errorOnExist: false });
+      copied += 1;
     } catch (error) {
-      /* try the next location */
+      /* skip what cannot be copied */
     }
+  }
+  return copied;
+}
+
+// A new version is usually extracted next to the old one. Pull the data from
+// the newest sibling so upgrading does not look like data loss.
+function siblingProfileDir(exeDir) {
+  const parent = path.dirname(exeDir);
+  const wanted = path.basename(path.dirname(app.getPath('exe')));
+  let best = null;
+  try {
+    for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name === wanted) continue;
+      if (!/^XenoWeather-/i.test(entry.name)) continue;
+      const candidate = path.join(parent, entry.name, 'XenoWeatherData');
+      if (!fs.existsSync(candidate)) continue;
+      const stamp = fs.statSync(candidate).mtimeMs;
+      if (!best || stamp > best.stamp) best = { dir: candidate, stamp };
+    }
+  } catch (error) {
+    return null;
+  }
+  return best ? best.dir : null;
+}
+
+function configureUserData() {
+  const candidates = [];
+  if (app.isPackaged) candidates.push(PORTABLE_DIR());
+  candidates.push(LEGACY_PROFILE());
+  candidates.push(path.join(app.getPath('temp'), 'XenoWeather'));
+
+  for (const dir of candidates) {
+    if (!isWritable(dir)) continue;
+    const portable = app.isPackaged && dir === PORTABLE_DIR();
+    if (portable && profileLooksEmpty(dir)) {
+      const sibling = siblingProfileDir(path.dirname(process.execPath));
+      if (sibling) copyProfileItems(sibling, dir);
+      copyProfileItems(LEGACY_PROFILE(), dir);
+    }
+    usingPortableData = portable;
+    app.setPath('userData', dir);
+    return dir;
   }
   return null;
 }
 
 configureUserData();
+
+// Windows cannot delete a running executable: hand the work to a detached
+// shell that waits for this process to exit.
+const KEEP_ON_UNINSTALL = [
+  'XenoWeatherData',
+  'media-cache',
+  '卸载.cmd',
+  'uninstall.cmd',
+  'README.txt',
+  'README.zh-CN.txt'
+];
+
+// cmd.exe mangles long quoted command lines, and the folder may contain CJK
+// characters, so the cleanup runs as a small PowerShell script instead.
+function runDetachedScript(lines) {
+  const os = require('node:os');
+  const { spawn } = require('child_process');
+  const file = path.join(
+    os.tmpdir(),
+    'xeno-uninstall-' + Date.now().toString(36) + '.ps1'
+  );
+  try {
+    fs.writeFileSync(file, '\uFEFF' + lines.join('\r\n'), 'utf8');
+    // A plain spawn dies with the Electron process; cmd /c start detaches the
+    // cleanup so it can delete the folder after we are gone.
+    spawn('cmd.exe', [
+      '/c',
+      'start',
+      '',
+      '/b',
+      'powershell.exe',
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      file
+    ], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+      cwd: os.tmpdir()
+    }).unref();
+  } catch (error) {
+    /* best effort */
+  }
+}
+
+function uninstallTargets(exeDir, purgeData) {
+  const targets = [];
+  let entries = [];
+  try {
+    entries = fs.readdirSync(exeDir);
+  } catch (error) {
+    entries = [];
+  }
+  for (const name of entries) {
+    if (!purgeData && KEEP_ON_UNINSTALL.includes(name)) continue;
+    targets.push(path.join(exeDir, name));
+  }
+  if (purgeData) {
+    const legacy = path.join(app.getPath('appData'), 'XenoWeather');
+    if (fs.existsSync(legacy)) targets.push(legacy);
+  }
+  return targets;
+}
+
+function startUninstall(purgeData) {
+  // The console uninstaller shows progress, so prefer it when the package has
+  // one; the PowerShell path below stays as a fallback for older layouts.
+  const launcher = path.join(path.dirname(app.getPath('exe')), '卸载.cmd');
+  if (fs.existsSync(launcher)) {
+    try {
+      const { spawn } = require('child_process');
+      spawn(
+        'cmd.exe',
+        ['/c', 'start', '', '/min', launcher, purgeData ? 'purge' : 'keep'],
+        {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: false,
+          cwd: path.dirname(path.dirname(app.getPath('exe')))
+        }
+      ).unref();
+      app.quit();
+      return;
+    } catch (error) {
+      /* fall through to the scripted cleanup */
+    }
+  }
+  const exeDir = path.dirname(app.getPath('exe'));
+  const targets = uninstallTargets(exeDir, purgeData);
+  const lines = [
+    // Wait until every XenoWeather process is gone: the exe and its DLLs stay
+    // locked until then.
+    "$deadline = (Get-Date).AddSeconds(90)",
+    'while ((Get-Date) -lt $deadline) {' +
+      '  if (-not (Get-Process -Name XenoWeather -ErrorAction SilentlyContinue)) { break }' +
+      '  Start-Sleep -Milliseconds 500' +
+      '}'
+  ];
+  for (const target of targets) {
+    const quoted = String(target).replace(/'/g, "''");
+    lines.push("$t = '" + quoted + "'");
+    lines.push('for ($i = 0; $i -lt 30; $i++) {');
+    lines.push('  if (-not (Test-Path -LiteralPath $t)) { break }');
+    lines.push('  Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue');
+    lines.push('  Start-Sleep -Milliseconds 1000');
+    lines.push('}');
+  }
+  // Only a full removal takes the folder itself: keeping the data means the
+  // folder stays with XenoWeatherData and the uninstaller inside it.
+  if (purgeData) {
+    const dirQuoted = String(exeDir).replace(/'/g, "''");
+    lines.push("$d = '" + dirQuoted + "'");
+    lines.push('for ($i = 0; $i -lt 30; $i++) {');
+    lines.push('  if (-not (Test-Path -LiteralPath $d)) { break }');
+    lines.push('  Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue');
+    lines.push('  Start-Sleep -Milliseconds 1000');
+    lines.push('}');
+  }
+  lines.push('Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue');
+  if (lines.length) runDetachedScript(lines);
+  app.quit();
+}
 
 const ALLOWED_HOSTS = [
   'geocoding-api.open-meteo.com',
@@ -337,6 +538,37 @@ function cacheFileUrl(name) {
   return pathToFileURL(file).toString();
 }
 
+// Registered once, at module scope: these were lost once when the
+// startUninstall block was rewritten in place.
+ipcMain.handle('xeno:data-dir', () => ({
+  dir: app.getPath('userData'),
+  portable: usingPortableData,
+  exe: path.dirname(app.getPath('exe'))
+}));
+
+async function runUninstallFlow(parent) {
+  const answer = await dialog.showMessageBox(parent, {
+    type: 'warning',
+    buttons: ['取消', '保留数据，仅删除程序', '彻底删除（含数据）'],
+    defaultId: 0,
+    cancelId: 0,
+    title: '卸载 XenoWeather',
+    message: '确定要卸载 XenoWeather 吗？',
+    detail:
+      '保留数据：删除程序文件，设置与你导入的影像会留在原处。' + String.fromCharCode(10) +
+      '彻底删除：程序、设置、自定义天体、导入的影像全部清除。'
+  });
+  if (answer.response === 0) return { started: false };
+  const purgeData = answer.response === 2;
+  startUninstall(purgeData);
+  return { started: true, purgeData };
+}
+
+ipcMain.handle('xeno:uninstall', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  return runUninstallFlow(win);
+});
+
 function installVideoCache() {
   // requestId -> AbortController, so the page can cancel an ongoing download.
   const cacheControllers = new Map();
@@ -355,10 +587,53 @@ function installVideoCache() {
     }
   });
 
-  ipcMain.handle('xeno:cache-open', async () => {
+ipcMain.handle('xeno:cache-open', async () => {
     const dir = videoCacheDir();
     const error = await shell.openPath(dir);
     return { dir, error: String(error || '') };
+  });
+
+  // A video picked from disk is copied (or hard-linked) into the portable
+    // media-cache so it travels with the application folder instead of pointing
+    // at a path the user may move or delete.
+  ipcMain.handle('xeno:import-video', async (event, rawPath) => {
+    try {
+      const source = String(rawPath || '');
+      if (!source) return { ok: false, error: 'no-path' };
+      const stat = await fs.promises.stat(source);
+      if (!stat.isFile()) return { ok: false, error: 'not-file' };
+      const ext = (path.extname(source) || '').toLowerCase();
+      if (!['.mp4', '.webm', '.mov', '.m4v', '.ogv', '.ogg'].includes(ext)) {
+        return { ok: false, error: 'unsupported' };
+      }
+      const hash = crypto
+        .createHash('sha1')
+        .update(source + ':' + stat.size + ':' + Math.round(stat.mtimeMs))
+        .digest('hex')
+        .slice(0, 16);
+      const name = 'import-' + hash + ext;
+      const target = path.join(videoCacheDir(), name);
+      if (!fs.existsSync(target)) {
+        try {
+          // Same volume: instant, no second copy of the bytes.
+          await fs.promises.link(source, target);
+        } catch (linkError) {
+          if (stat.size > 2 * 1024 * 1024 * 1024) {
+            return { ok: false, error: 'copy-too-large' };
+          }
+          await fs.promises.copyFile(source, target);
+        }
+      }
+      return {
+        ok: true,
+        name,
+        url: cacheFileUrl(name),
+        size: stat.size,
+        linked: false
+      };
+    } catch (error) {
+      return { ok: false, error: String((error && error.message) || error) };
+    }
   });
 
   ipcMain.handle('xeno:cache-resolve', (event, name) => cacheFileUrl(name));
@@ -905,6 +1180,21 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  const uninstallFlag = process.argv.find((arg) =>
+    arg === '--uninstall' || arg.startsWith('--uninstall=')
+  );
+  if (uninstallFlag) {
+    // --uninstall=keep / =purge skip the dialog (used by the tests and by
+    // anyone who wants a scripted removal).
+    const mode = uninstallFlag.split('=')[1] || '';
+    if (mode === 'keep' || mode === 'purge') {
+      startUninstall(mode === 'purge');
+      return;
+    }
+    const result = await runUninstallFlow(null);
+    if (!result || !result.started) app.quit();
+    return;
+  }
   try {
     installProviderBridge();
     installVideoCache();

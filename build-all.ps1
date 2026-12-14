@@ -6,12 +6,14 @@
 #   powershell -ExecutionPolicy Bypass -File build-all.ps1 -Debuggable     # 带 WebView 调试
 #   powershell -ExecutionPolicy Bypass -File build-all.ps1 -OnlyDesktop    # 只打电脑
 #   powershell -ExecutionPolicy Bypass -File build-all.ps1 -OnlyAndroid    # 只打手机
+#   powershell -ExecutionPolicy Bypass -File build-all.ps1 -SkipTests      # 跳过回归测试
 
 param(
   [switch]$Debuggable,
   [switch]$OnlyDesktop,
   [switch]$OnlyAndroid,
-  [switch]$SkipSource
+  [switch]$SkipSource,
+  [switch]$SkipTests
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,6 +26,19 @@ $pkg = Get-Content (Join-Path $root 'package.json') -Raw
 $version = ([regex]::Match($pkg, '"version"\s*:\s*"([^"]+)"')).Groups[1].Value
 if (-not $version) { throw 'package.json 里读不到 version' }
 Write-Output "== XenoWeather $version 双端构建 =="
+
+# ---------------------------------------------------------------- regression
+# Every build runs the same headless checks as `npm test`; a failed check stops
+# the build so a broken feature never reaches an installer. Add new features to
+# tools/regress.js when they are written.
+if (-not $SkipTests) {
+  Write-Output '== [0/3] regression =='
+  $testScript = Join-Path $root 'tools\regress.ps1'
+  & powershell -NoProfile -ExecutionPolicy Bypass -File $testScript | Select-Object -Last 3
+  if ($LASTEXITCODE -ne 0) {
+    throw 'regression tests failed; build aborted (use -SkipTests to override)'
+  }
+}
 
 # ---------------------------------------------------------------- Android
 if (-not $OnlyDesktop) {
@@ -44,14 +59,50 @@ if (-not $OnlyDesktop) {
 # ---------------------------------------------------------------- Windows
 if (-not $OnlyAndroid) {
   Write-Output '== [2/3] Windows x64 =='
-  Get-Process | Where-Object { $_.ProcessName -like 'XenoWeather*' -or $_.ProcessName -like 'electron*' } |
-    ForEach-Object { try { $_.Kill() } catch {} }
-  Start-Sleep -Seconds 1
-  Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
-  $env:NODE_OPTIONS = '--use-system-ca'
   $builder = 'C:\Users\gebilaowang66662\node_modules\.bin\electron-builder.cmd'
   if (-not (Test-Path $builder)) { throw "找不到 electron-builder：$builder" }
-  & $builder --win --x64 --dir 2>&1 | Select-Object -Last 1
+  $asar = Join-Path $root 'dist\win-unpacked\resources\app.asar'
+  $packaged = $false
+  for ($attempt = 1; $attempt -le 3 -and -not $packaged; $attempt += 1) {
+    Get-Process | Where-Object { $_.ProcessName -like 'XenoWeather*' -or $_.ProcessName -like 'electron*' } |
+      ForEach-Object { try { $_.Kill() } catch {} }
+    Start-Sleep -Seconds 4
+    Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+    $env:NODE_OPTIONS = '--use-system-ca'
+    $log = Join-Path $env:TEMP "xw-eb-$attempt.log"
+    # electron-builder resolves the project from the current directory; without
+    # this it looked one level up and failed with "Cannot find package.json".
+    Push-Location $root
+    try {
+      & $builder --win --x64 --dir *> $log
+    } finally {
+      Pop-Location
+    }
+    if (-not (Test-Path $asar)) { Write-Warning "attempt ${attempt}: app.asar missing"; continue }
+    $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($asar))
+    if ($text -match [regex]::Escape($version)) { $packaged = $true }
+    else { Write-Warning "attempt ${attempt}: app.asar is stale"; Get-Content $log | Select-Object -Last 3 }
+  }
+  if (-not $packaged) { throw "电脑端打包失败：重试 3 次后 app.asar 仍不是 $version" }
+  Write-Output "   (asar 校验通过：$version)"
+
+  # Portable extras: data lives next to the exe and the folder carries an
+  # uninstaller that prints its progress in the console window.
+  $outDir = Join-Path $root 'dist/win-unpacked'
+  $portableDir = Join-Path $root 'portable'
+  $gbk = [Text.Encoding]::GetEncoding(936)
+  $uninstallText = [IO.File]::ReadAllText((Join-Path $portableDir '卸载.cmd'), [Text.Encoding]::UTF8)
+  $readmeText = [IO.File]::ReadAllText((Join-Path $portableDir 'README.txt'), [Text.Encoding]::UTF8)
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  # cmd.exe needs CRLF; the template is edited with LF line endings.
+  $uninstallText = ($uninstallText -replace "`r`n", "`n") -replace "`n", "`r`n"
+  $readmeText = ($readmeText -replace "`r`n", "`n") -replace "`n", "`r`n"
+  [IO.File]::WriteAllText((Join-Path $outDir '卸载.cmd'), $uninstallText, $gbk)
+  [IO.File]::WriteAllText((Join-Path $outDir 'uninstall.cmd'), $uninstallText, $gbk)
+  [IO.File]::WriteAllText((Join-Path $outDir 'README.txt'), $readmeText, $gbk)
+  # A plain copy keeps the UTF-8 original available to editors.
+  [IO.File]::WriteAllText((Join-Path $outDir 'README.utf8.txt'), $readmeText, $utf8NoBom)
+
   $zip = Join-Path $root "dist\XenoWeather-$version-win-x64.zip"
   Remove-Item $zip -Force -ErrorAction SilentlyContinue
   [System.IO.Compression.ZipFile]::CreateFromDirectory(
@@ -88,7 +139,7 @@ if (-not $SkipSource -and -not $OnlyAndroid) {
         Copy-Item $_.FullName $target -Force
       }
   }
-  $srcZip = "E:\Download File\XenoWeather-$version-source.zip"
+  $srcZip = Join-Path $root "dist\XenoWeather-$version-source.zip"
   Remove-Item $srcZip -Force -ErrorAction SilentlyContinue
   [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $stage, $srcZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
@@ -100,6 +151,3 @@ Write-Output '== 完成 =='
 Get-ChildItem (Join-Path $root 'dist') -File -Filter "*$version*" |
   Sort-Object Name |
   ForEach-Object { "   {0,-40} {1,7} MB" -f $_.Name, [math]::Round($_.Length / 1MB, 2) }
-if (Test-Path "E:\Download File\XenoWeather-$version-source.zip") {
-  "   {0,-40} {1,7} MB" -f "source.zip", [math]::Round((Get-Item "E:\Download File\XenoWeather-$version-source.zip").Length / 1MB, 2)
-}

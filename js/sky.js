@@ -1,4 +1,4 @@
-/* XenoWeather — procedural weather canvas.
+﻿/* XenoWeather — procedural weather canvas.
    No images, no dependencies: clouds are CSS, particles live here. */
 
 (function () {
@@ -36,20 +36,64 @@
       this._onResize = this._onResize.bind(this);
       this._onVisibility = this._onVisibility.bind(this);
 
-      this.pausedByScroll = false;
-      this.pausedByModal = false;
-      // A video portrait is the subject; the particle field behind it is
-      // invisible and its 60 fps canvas loop is pure waste while it plays.
-      this.pausedByVideo = false;
+      // Everything that can stop the field is recorded as a named reason, so
+      // resuming only ever happens when the last reason is gone. Four separate
+      // booleans let one of them stay stuck and blank the sky.
+      //   modal  - a dialog needs its backdrop-filter re-blurred every frame
+      //   video  - a video portrait is playing; nothing behind it is visible
+      //   scroll - the fixed backdrop does not need redrawing while it moves
+      //   hidden - the page is in the background
+      this.reasons = new Set();
+      // A planet portrait covers the whole scene, so the star field behind it
+      // is invisible. Mirror that state here: painting stars then put them on
+      // top of the photo, and whoever paused the loop did not always resume it,
+      // which left the sky blank after the photo closed.
+      this._covered = document.body.classList.contains('has-portrait');
+      this.observeCover();
+
       this.resize();
       window.addEventListener('resize', this._onResize, { passive: true });
       document.addEventListener('visibilitychange', this._onVisibility);
+
+      // Input tracking feeds the idle throttle.
+      this.lastInputAt = 0;
+      ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'].forEach((type) => {
+        window.addEventListener(type, () => { this.lastInputAt = performance.now(); }, { passive: true });
+      });
+      document.addEventListener('xeno:quality-changed', () => {
+        this.resize();
+        this.paint();
+      });
 
       if (this.reduced) {
         this.drawStatic();
       } else {
         this.raf = requestAnimationFrame(this._loop);
       }
+    }
+
+    observeCover() {
+      if (!window.MutationObserver) return;
+      this._coverObserver = new MutationObserver(() => {
+        const covered = document.body.classList.contains('has-portrait');
+        if (covered === this._covered) return;
+        this._covered = covered;
+        if (!covered) {
+          // No portrait is on screen any more, so a video pause that was
+          // never released cannot still be justified.
+          this.reasons.delete('video');
+        }
+        this.buildStars();
+        // Paint one frame right away: the loop may still be stopped, which used
+        // to freeze the canvas on the previous station and look like the stars
+        // never came back. paint() drops the particles when a video is playing.
+        this.paint();
+        this.sync();
+      });
+      this._coverObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class']
+      });
     }
 
     _onResize() {
@@ -61,23 +105,39 @@
     }
 
     _onVisibility() {
-      if (this.reduced) return;
-      if (document.hidden) {
-        this.running = false;
-        if (this.raf) cancelAnimationFrame(this.raf);
-        this.raf = null;
-      } else if (!this.running) {
-        this.running = true;
-        if (this.pausedByVideo || this.pausedByModal) return;
-        this.lastTime = 0;
-        this.raf = requestAnimationFrame(this._loop);
+      this.running = !document.hidden;
+      this.sync();
+    }
+
+    // Picture-quality settings (settings dialog): the star field is a full-screen
+    // canvas, so it must follow the same resolution/frame-rate budget as the sky.
+    quality() {
+      let quality = { dpr: 1, fps: 24, idle: true };
+      try {
+        const stored = window.XenoStore && window.XenoStore.getSettings().quality;
+        if (stored && typeof stored === "object") quality = Object.assign(quality, stored);
+      } catch (error) {
+        /* store not ready */
       }
+      const dpr = Number(quality.dpr);
+      const fps = Number(quality.fps);
+      return {
+        dpr: Number.isFinite(dpr) ? Math.min(1.5, Math.max(0.5, dpr)) : 1,
+        fps: Number.isFinite(fps) ? Math.min(60, Math.max(10, fps)) : 24,
+        idle: quality.idle !== false
+      };
+    }
+
+    idleMs() {
+      return this.lastInputAt ? performance.now() - this.lastInputAt : 0;
     }
 
     resize() {
       this.width = window.innerWidth;
       this.height = window.innerHeight;
-      this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+      const quality = this.quality();
+      this.dpr = coarse ? Math.min(quality.dpr, 0.85) : quality.dpr;
       this.canvas.width = Math.round(this.width * this.dpr);
       this.canvas.height = Math.round(this.height * this.dpr);
       this.canvas.style.width = this.width + 'px';
@@ -88,45 +148,60 @@
       if (this.reduced) this.drawStatic();
     }
 
-    // A dialog over the sky needs its backdrop-filter re-blurred every frame if
-    // anything behind it keeps moving, so the field stops while one is open.
-    setModalPaused(on) {
+    setReason(name, on) {
+      if (!name) return;
       const next = Boolean(on);
-      if (this.pausedByModal === next) return;
-      this.pausedByModal = next;
-      if (next) {
+      if (next === this.reasons.has(name)) return;
+      if (next) this.reasons.add(name);
+      else this.reasons.delete(name);
+      // A playing video is the subject: clear on the way in, repaint on the way
+      // out, so particles never freeze on top of the picture.
+      if (name === 'video') {
+        if (next) this.clearOverlay();
+        else this.paint();
+      }
+      this.sync();
+    }
+
+    clearOverlay() {
+      const ctx = this.ctx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    }
+
+    // Modal and video pauses cancel the frame loop outright; a scroll pause only
+    // skips drawing, so the field is already warm when the scroll settles.
+    hardPaused() {
+      return (
+        this.reduced ||
+        !this.running ||
+        this.reasons.has('modal') ||
+        this.reasons.has('video')
+      );
+    }
+
+    sync() {
+      if (this.hardPaused()) {
         if (this.raf) cancelAnimationFrame(this.raf);
         this.raf = null;
-      } else if (
-        this.running &&
-        !this.reduced &&
-        !this.pausedByVideo &&
-        !this.raf
-      ) {
+        return;
+      }
+      if (!this.raf) {
         this.lastTime = 0;
         this.raf = requestAnimationFrame(this._loop);
       }
     }
-
-    // Video portraits pause the particle loop. Images keep it, because the
-    // falling particles are part of the photo's atmosphere.
-    setCoverPaused(on) {
-      const next = Boolean(on);
-      if (this.pausedByVideo === next) return;
-      this.pausedByVideo = next;
-      if (next) {
-        if (this.raf) cancelAnimationFrame(this.raf);
-        this.raf = null;
-      } else if (
-        this.running &&
-        !this.reduced &&
-        !this.pausedByModal &&
-        !this.pausedByScroll &&
-        !this.raf
-      ) {
-        this.lastTime = 0;
-        this.raf = requestAnimationFrame(this._loop);
-      }
+    // Exposed so device tooling can assert the rule table instead of guessing.
+    pauseState() {
+      return {
+        reasons: Array.from(this.reasons),
+        hardPaused: this.hardPaused(),
+        loopRunning: Boolean(this.raf),
+        covered: this._covered,
+        reduced: this.reduced,
+        visible: this.running
+      };
     }
 
     setMode(mode, options) {
@@ -145,7 +220,7 @@
 
     buildStars() {
       const density = clamp((this.width * this.height) / 14500, 40, 210);
-      const count = Math.round(density * this.starsEnabled);
+      const count = this._covered ? 0 : Math.round(density * this.starsEnabled);
       this.stars = [];
       for (let i = 0; i < count; i += 1) {
         this.stars.push({
@@ -460,6 +535,11 @@
     }
 
     _drawStars(now) {
+      // A planet portrait covers the scene: the star field lives behind it, so
+      // painting stars here put them on top of the photo.
+      if (this._covered) return;
+      // Coming back from a portrait: the field may have been built empty.
+      if (!this.stars.length && this.starsEnabled > 0) this.buildStars();
       const ctx = this.ctx;
       // Blit the baked field first (device pixels), then animate only the
       // twinkling subset on top.
@@ -699,18 +779,26 @@
     }
 
     _loop(now) {
-      if (!this.running) return;
-      if (this.pausedByModal || this.pausedByVideo) {
+      if (this.hardPaused()) {
         this.raf = null;
         return;
       }
       // The canvas is a fixed backdrop: redrawing it on every scroll frame is
       // pure waste, so scrolling pauses the loop and it resumes shortly after.
-      if (this.pausedByScroll) {
+      if (this.reasons.has('scroll')) {
         this.lastTime = now;
         this.raf = requestAnimationFrame(this._loop);
         return;
       }
+      const quality = this.quality();
+      const fps = quality.idle && this.idleMs() > 5000 ? Math.min(15, quality.fps) : quality.fps;
+      const interval = 1000 / Math.max(1, fps);
+      if (this.lastPaint && now - this.lastPaint < interval) {
+        this.raf = requestAnimationFrame(this._loop);
+        return;
+      }
+      this.lastPaint = now;
+
       const dt = this.lastTime ? now - this.lastTime : 16.67;
       this.lastTime = now;
 
@@ -727,12 +815,23 @@
       this.raf = requestAnimationFrame(this._loop);
     }
 
-    drawStatic() {
+    // One frame painted from the rule table, not from whatever the caller
+    // assumed. A playing video owns the canvas: nothing may be drawn over it,
+    // otherwise the particles freeze on top of the film.
+    paint() {
       const ctx = this.ctx;
       ctx.clearRect(0, 0, this.width, this.height);
+      if (this.reasons.has('video')) {
+        ctx.globalAlpha = 1;
+        return;
+      }
       this._drawStars(1200);
       this._drawParticles(1200);
       ctx.globalAlpha = 1;
+    }
+
+    drawStatic() {
+      this.paint();
     }
   }
 
