@@ -243,7 +243,7 @@ powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1
 
 赞助可体验新一个版本
 赞助的发收款单号给我，我给你发新版本，不要默默的赞助
-
+QQ：1569075545
 
 <p align="center">
   <img src="assets/sponsor/wechat.png" alt="微信赞赏" width="200" />
