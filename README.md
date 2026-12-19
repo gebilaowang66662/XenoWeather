@@ -22,7 +22,6 @@
 
 ---
 
-> Starting a new agent session? Read [AGENTS.md](AGENTS.md) first for the current version, commands, architecture and working rules.
 
 XenoWeather broadcasts the "live weather" of **15 observatories across the solar system** on one immersive screen: solar flares, sulphuric-acid rain on Venus, planet-wide dust storms on Mars, Jupiter's Great Red Spot, the ice geysers of Enceladus… The weather, alerts and observing sequences are **100% fictional entertainment**; the facts in the planet dossiers come from NASA.
 
