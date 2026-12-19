@@ -223,6 +223,10 @@ npm run dist       # 输出 dist\XenoWeather-<版本>-win-x64.zip
 
 新建时填写天体名、观测站名、温度与天气描述即可；其余字段留空会使用默认值。颜色用于推导整套天空、云层、山脊与强调色。自定义站点保存在本机 `localStorage`，不上传、不联网。
 
+## iOS
+
+用 Xcode 打开 [iOS 工程](ios-build/XenoWeather.xcodeproj)，选择 iPhone 或 iPad 模拟器，按 **⌘R** 运行。最低支持 iOS 16。SwiftUI 和 WKWebView 直接复用仓库根目录的网页资源，无需手动复制。详见 [构建与测试说明](ios-build/README.md)。
+
 ## Android
 
 `android-build/` 是 Android WebView 壳：`MainActivity` 负责窗口、状态栏、定位桥、视频缓存与 `appassets.androidplatform.net` 下的网页加载，网页文件与桌面版共用。

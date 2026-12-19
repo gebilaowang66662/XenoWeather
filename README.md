@@ -223,6 +223,10 @@ Notes:
 
 Fill in a body name, a station name, a temperature and a weather description; leave the rest empty to use the defaults. The colours derive the whole sky, cloud, ridge and accent set. Custom stations live in `localStorage` on your machine — nothing is uploaded and no network is used.
 
+## iOS
+
+Open [the Xcode project](ios-build/XenoWeather.xcodeproj), select an iPhone or iPad simulator and press **⌘R**. The SwiftUI and WKWebView target bundles the shared web app and supports iOS 16 or later. See [iOS build and test notes](ios-build/README.md).
+
 ## Android
 
 `android-build/` is the Android WebView shell. `MainActivity` owns the window, the status bar, the location bridge, the video cache and loading the web app from `appassets.androidplatform.net`; the web files are shared with the desktop build.
