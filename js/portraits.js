@@ -1544,6 +1544,15 @@
     }
     const report =
       typeof onProgress === 'function' ? onProgress : function () {};
+    if (window.xenoIOS && window.xenoIOS.importVideo) {
+      activeCacheCancel = () => window.xenoIOS.cancelVideo();
+      try {
+        const file = await window.xenoIOS.importVideo(url, report);
+        return await addFile(file, locationId);
+      } finally {
+        activeCacheCancel = null;
+      }
+    }
     let src = url;
     const desktopBridge = window.xenoDesktop;
     const androidBridge = window.xenoAndroid;

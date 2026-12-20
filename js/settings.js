@@ -540,6 +540,20 @@ function showSponsorGuide(pay, saved) {
       setHint(`定位失败：${reason}。可以改用城市搜索。`);
     };
 
+    if (window.xenoIOS && window.xenoIOS.requestLocation) {
+      setHint(hintText('正在请求定位权限…', 'Requesting location…'));
+      window.xenoIOS.requestLocation()
+        .then(({ lat, lon }) => apply(lat, lon))
+        .catch((error) => {
+          setHint(/denied/.test(String(error))
+            ? hintText('定位权限被拒绝，请改用城市搜索或在系统设置中允许定位。',
+                       'Location denied. Search for a city or allow location in Settings.')
+            : hintText('暂时无法定位，请重试或搜索城市。',
+                       'Location unavailable. Try again or search for a city.'));
+        });
+      return;
+    }
+
     // Android WebView: go through the native bridge, which handles the
     // runtime permission and returns coordinates via __xenoLocation.
     if (window.xenoAndroid && window.xenoAndroid.requestLocation) {
