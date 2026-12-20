@@ -12,6 +12,9 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
+  /* Opaque floor for the stage: while the glow canvas is between frames the
+     page's own backdrop would otherwise show through as a blurred scene. */
+  background: #000;
   opacity: 0;
   transition: opacity 0.7s ease;
 }
@@ -46,8 +49,7 @@
   transition:
     opacity 0.7s ease,
     background-color 0.7s ease,
-    filter 0.2s ease,
-    transform 0.2s ease;
+    filter 0.2s ease;
 }
 
 /* Video / animated-image ambilight: a second, cover-scaled copy of the media
@@ -120,12 +122,12 @@
   background: transparent;
   filter: saturate(1.06) contrast(1.03) brightness(0.96);
   -webkit-mask-image:
-    linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%),
-    linear-gradient(180deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 var(--photo-feather, 5%), #000 calc(100% - var(--photo-feather, 5%)), transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 var(--photo-feather, 5%), #000 calc(100% - var(--photo-feather, 5%)), transparent 100%);
   -webkit-mask-composite: source-in;
   mask-image:
-    linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%),
-    linear-gradient(180deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+    linear-gradient(90deg, transparent 0%, #000 var(--photo-feather, 5%), #000 calc(100% - var(--photo-feather, 5%)), transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 var(--photo-feather, 5%), #000 calc(100% - var(--photo-feather, 5%)), transparent 100%);
   mask-composite: intersect;
   transition: opacity 0.7s ease;
 }
@@ -134,6 +136,8 @@
 .portrait__scrim {
   position: absolute;
   inset: 0;
+  /* The readability shade scales with the ambilight setting (100 = as drawn). */
+  opacity: var(--scrim-gain, 1);
   background: linear-gradient(
     180deg,
     rgba(3, 6, 12, 0.5) 0%,
@@ -349,9 +353,43 @@ body.has-portrait .terrain {
 
 .ambilight-settings__row input[type="range"] {
   width: 100%;
-  height: 14px;
+  /* 14px was a hairline target on a phone; 30px is comfortable to drag. */
+  height: 30px;
+  margin: 0;
   accent-color: var(--accent, #8fd8f5);
   cursor: pointer;
+}
+
+.ambilight-settings__row input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.ambilight-settings__row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent, #8fd8f5);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.ambilight-settings__row input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.ambilight-settings__row input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent, #8fd8f5);
 }
 
 .ambilight-settings__row output {
@@ -735,10 +773,17 @@ body.is-night.has-portrait .scene::after {
 .modal.is-tuning .portrait-picker__rail,
 .modal.is-tuning .portrait-url,
 .modal.is-tuning .portrait-picker__foot,
+/* Sound and volume sit next to the sliders and stayed visible while a slider
+   was dragged, so they floated over the photo. */
+.modal.is-tuning .portrait-sound,
+.modal.is-tuning .portrait-volume,
+body.is-tuning .portrait-sound,
+body.is-tuning .portrait-volume,
 .modal.is-tuning .ambilight-settings summary,
 body.is-tuning .ambilight-settings summary,
 body.is-tuning .ambilight-settings summary [data-amb="enabled"],
-.modal.is-tuning .science-body > *:not(.portrait-picker),
+.modal.is-tuning .science-body > .science-page:not(#science-imagery),
+.modal.is-tuning #science-imagery > *:not(.portrait-picker),
 .modal.is-tuning .ambilight-settings__row:not(.is-active) {
   display: none !important;
 }
@@ -749,6 +794,15 @@ body.is-tuning .ambilight-settings summary [data-amb="enabled"],
   box-shadow: none;
   padding: 0;
   margin: 0;
+}
+
+/* Tuning: the ambilight block keeps its top border and padding even when the
+   summary is hidden, which left a stray line under the video link field. */
+.modal.is-tuning .ambilight-settings,
+body.is-tuning .ambilight-settings {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
 }
 
 .modal.is-tuning .ambilight-settings__body {
@@ -844,6 +898,18 @@ body.is-tuning .ambilight-settings summary [data-amb="enabled"],
 
 /* While the canvas owns the glow the DOM layer stack is disabled, not removed:
    switching the toggle back has to be instant. */
+/* Preview-to-final cross-fade: the previous frame is copied into this layer and
+   faded out while the new texture is already on screen. */
+.portrait__wash-fade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  opacity: 1;
+  will-change: opacity;
+}
 .portrait__wash.is-gpu .portrait__wash-media {
   display: none !important;
 }
@@ -967,4 +1033,596 @@ body.amb-covers .lava {
 .portrait-cache__cancel:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* Importing a large video has no progress events: a timed chip tells the user
+   something is happening instead of looking frozen. */
+.media-import-status {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(18, 16, 14, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f4efe7;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.media-import-status[hidden] {
+  display: none;
+}
+
+/* The sound switch and the collapsed ambilight block both draw a top border;
+   while tuning they are hidden or reduced to a single row, so their chrome must
+   go too, otherwise a stray line sits under the video link field. */
+.modal.is-tuning .portrait-sound,
+body.is-tuning .portrait-sound,
+.modal.is-tuning .ambilight-settings,
+body.is-tuning .ambilight-settings {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
+
+
+
+/* Bigger controls in the portrait picker: the link field, its button, the sound
+   switch and the volume slider were phone-hostile (28px / 3px). */
+.portrait-url input,
+.portrait-url button {
+  height: 40px;
+  font-size: 12.5px;
+  border-radius: 10px;
+}
+
+.portrait-url input {
+  padding: 0 12px;
+}
+
+.portrait-url button {
+  padding: 0 14px;
+}
+
+.portrait-sound {
+  padding-top: 10px;
+  font-size: 12.5px;
+}
+
+.portrait-sound input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+}
+
+.portrait-volume {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.portrait-volume input[type="range"] {
+  height: 26px;
+  accent-color: var(--accent, #8fd8f5);
+}
+
+.portrait-volume input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.portrait-volume input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent, #8fd8f5);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.portrait-volume output {
+  min-width: 40px;
+  font-size: 11.5px;
+}
+
+/* ---------------------------------------------------------------
+   3D model picker (rendered by js/planet3d.js inside the dossier)
+   --------------------------------------------------------------- */
+.model-picker {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.model-picker__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.model-picker__head h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-soft, #b9c4d0);
+}
+
+.model-picker__head span {
+  flex: 1 1 150px;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink-faint, #8b96a3);
+  text-align: right;
+}
+
+.model-picker__rail {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 8px;
+  padding: 2px 2px 4px;
+}
+
+.model-tile {
+  position: relative;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  padding: 8px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text, #f4efe8);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.model-tile:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.model-tile.is-selected {
+  border-color: rgba(255, 214, 150, 0.85);
+  background: rgba(255, 214, 150, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 150, 0.35);
+}
+
+.model-tile__glyph {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+.model-tile__glyph--none {
+  font-size: 18px;
+  opacity: 0.45;
+}
+
+.model-tile__orb {
+  box-shadow: inset -6px -6px 12px rgba(0, 0, 0, 0.55);
+}
+
+.model-tile__orb--rock {
+  background: radial-gradient(circle at 34% 30%, #d9dadb, #8d9094 55%, #3c3f43);
+}
+
+.model-tile__orb--gas {
+  background: repeating-linear-gradient(
+    180deg,
+    #e8d6b2 0 4px,
+    #b98f61 4px 8px,
+    #e4cda6 8px 12px,
+    #8f6a49 12px 16px
+  );
+}
+
+.model-tile__orb--ringed {
+  background: radial-gradient(circle at 34% 30%, #efe0b9, #c0a06a 55%, #4a3c28);
+}
+
+.model-tile__orb--ringed::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(236, 214, 165, 0.85);
+  transform: translate(-50%, -50%) rotate(-22deg);
+  pointer-events: none;
+}
+
+.model-tile__orb--glb {
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft, #b9c4d0);
+  box-shadow: none;
+}
+
+.model-tile__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-tile__plus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  font-size: 22px;
+  color: var(--ink-soft, #b9c4d0);
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+}
+
+.model-tile--add {
+  border-style: dashed;
+}
+
+.model-tile__x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(20, 16, 12, 0.95);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.model-picker__note {
+  margin: 6px 0 0;
+  font-size: 9.5px;
+  color: var(--ink-faint, #8b96a3);
+}
+
+/* 3D model picker: station model, white (tintable) models, tile for the
+   station's own textured body, and the tint colour row. */
+.model-tile__orb--station {
+  box-shadow: inset -6px -6px 12px rgba(0, 0, 0, 0.55);
+}
+
+.model-tile__orb--clay-rock {
+  background: radial-gradient(circle at 34% 30%, #ffffff, #d7d3cb 58%, #6f6a62);
+}
+
+.model-tile__orb--clay-gas {
+  background: repeating-linear-gradient(
+    180deg,
+    #ffffff 0 4px,
+    #d8d2c7 4px 8px,
+    #f4f0e8 8px 12px,
+    #c9c1b4 12px 16px
+  );
+  box-shadow: inset -7px -5px 12px rgba(0, 0, 0, 0.35);
+}
+
+.model-tile__orb--clay-ringed {
+  background: radial-gradient(circle at 34% 30%, #ffffff, #ded8cc 58%, #7c766c);
+}
+
+.model-tile__orb--clay-ringed::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.82);
+  transform: translate(-50%, -50%) rotate(-22deg);
+  pointer-events: none;
+}
+
+.model-tint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--ink-soft, #b9c4d0);
+}
+
+.model-tint__label {
+  color: var(--ink-faint, #8b96a3);
+}
+
+.model-tint__follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.model-tint input[type="color"] {
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Ambient sound picker (reuses the 3D picker tiles, has its own glyphs). */
+.sound-tile__wave {
+  color: var(--ink-soft, #b9c4d0);
+}
+
+.sound-tile__wave svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sound-tile__note {
+  color: var(--ink-soft, #b9c4d0);
+  font-size: 18px;
+}
+
+.sound-volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--ink-soft, #b9c4d0);
+  font-size: 10.5px;
+}
+
+.sound-volume__label {
+  flex: 0 0 auto;
+  color: var(--ink-faint, #8b96a3);
+}
+
+.sound-volume input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent, #8fd8f5);
+}
+
+.sound-volume output {
+  flex: 0 0 auto;
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ambient sound master switch (compact version of the settings switch row). */
+.sound-master {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.mini-switch__copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mini-switch__copy strong {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-soft, #b9c4d0);
+}
+
+.mini-switch__copy small {
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: var(--ink-faint, #8b96a3);
+}
+
+.sound-master .switch-track {
+  flex: 0 0 auto;
+}
+
+.sound-volume input:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* Auto-advance setting inside the dossier imagery section. */
+.auto-switch {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.auto-switch .mini-switch {
+  margin-top: 0;
+}
+
+.auto-switch__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 8px;
+}
+
+.auto-switch__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft, #b9c4d0);
+  font-size: 10.5px;
+}
+
+.auto-switch__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.auto-switch__value input {
+  width: 62px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text, #fff);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+}
+
+.auto-switch__value input:disabled {
+  opacity: 0.42;
+}
+
+.auto-switch__value em {
+  font-style: normal;
+  color: var(--ink-faint, #8b96a3);
+}
+
+.auto-switch__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.auto-chip {
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft, #b9c4d0);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.auto-chip:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text, #fff);
+}
+
+.auto-chip.is-active {
+  border-color: color-mix(in srgb, var(--accent, #8fd8f5) 62%, transparent);
+  background: color-mix(in srgb, var(--accent, #8fd8f5) 16%, transparent);
+  color: var(--text, #fff);
+}
+
+.auto-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.mini-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.model-lighting {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Lighting presets sit under the simulation switch as a compact segmented
+   control, so the new environment/ACES options stay easy to scan. */
+.lighting-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.lighting-presets__label {
+  font-size: 9.5px;
+  letter-spacing: 0.03em;
+  color: var(--ink-faint, #8b96a3);
+  white-space: nowrap;
+}
+
+.lighting-presets__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.lighting-preset {
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft, #b9c4d0);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.lighting-preset:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text, #fff);
+}
+
+.lighting-preset.is-active {
+  background: color-mix(in srgb, var(--accent, #8fd8f5) 20%, transparent);
+  color: var(--text, #fff);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--accent, #8fd8f5) 55%, transparent);
+}
+
+.lighting-preset:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.5);
+  outline-offset: 2px;
 }

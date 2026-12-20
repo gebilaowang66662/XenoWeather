@@ -7,6 +7,9 @@
 window.XENO_SCIENCE = {
   sun: {
     type: 'G2V 主序恒星',
+    // Hydrogen and helium are the Sun's bulk make-up, not a weather-forming
+    // envelope, so its dossier block is labelled 主要成分.
+    atmosphereTitleKey: 'science.composition',
     name: '太阳',
     nameEn: 'SUN',
     tagline: '太阳系 99.86% 的质量都集中在这里。',

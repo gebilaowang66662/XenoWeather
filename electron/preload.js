@@ -21,6 +21,17 @@ contextBridge.exposeInMainWorld('xenoDesktop', {
       return '';
     }
   },
+  // Copy a picked video into the portable media-cache so the record keeps
+  // working after the original file moves.
+  importVideo: (file) => {
+    try {
+      const filePath = webUtils.getPathForFile(file);
+      if (!filePath) return Promise.resolve({ ok: false, error: 'no-path' });
+      return ipcRenderer.invoke('xeno:import-video', filePath);
+    } catch (error) {
+      return Promise.resolve({ ok: false, error: String(error && error.message) });
+    }
+  },
   // Network videos are downloaded once and played from the local cache.
   // requestId lets the main process stream progress back to this page.
   cacheVideo: (url, requestId) =>
@@ -34,6 +45,8 @@ contextBridge.exposeInMainWorld('xenoDesktop', {
   cancelCache: (requestId) =>
     ipcRenderer.send('xeno:cancel-cache', String(requestId || '')),
   openCacheFolder: () => ipcRenderer.invoke('xeno:cache-open'),
+  dataDir: () => ipcRenderer.invoke('xeno:data-dir'),
+  uninstall: () => ipcRenderer.invoke('xeno:uninstall'),
   resolveCachedVideo: (name) => ipcRenderer.invoke('xeno:cache-resolve', String(name || '')),
   cacheStats: () => ipcRenderer.invoke('xeno:cache-stats'),
   pruneCache: (keepNames) => ipcRenderer.invoke('xeno:cache-prune', keepNames),

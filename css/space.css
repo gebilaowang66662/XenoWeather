@@ -1,0 +1,412 @@
+/* XenoWeather — M3 space preview. */
+
+.hero__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+}
+
+.space-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100svh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: #04060d;
+  color: var(--text, #fff8ef);
+}
+
+.space-dialog::backdrop {
+  background: #04060d;
+}
+
+.space-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #04060d;
+}
+
+.space-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  background-color: #05070d;
+  background-image:
+    radial-gradient(
+      ellipse at 50% 45%,
+      rgba(5, 7, 14, 0.1),
+      rgba(5, 7, 14, 0.76)
+    ),
+    url("../assets/space/milkyway.jpg");
+  background-position: center, 50% 50%;
+  background-size: cover, cover;
+  background-repeat: no-repeat, no-repeat;
+}
+
+.space-head {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: max(22px, calc(env(safe-area-inset-top, 0px) + 12px)) 26px 22px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(3, 5, 12, 0.62),
+    rgba(3, 5, 12, 0)
+  );
+}
+
+.space-head__copy {
+  min-width: 0;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.8);
+}
+
+.space-head__copy .kicker {
+  margin: 0 0 4px;
+  color: rgba(255, 248, 239, 0.5);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+}
+
+.space-head h2 {
+  margin: 0;
+  color: var(--text, #fff8ef);
+  font-size: 25px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+.space-sub {
+  margin: 5px 0 0;
+  color: rgba(255, 248, 239, 0.62);
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+
+.space-head__actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.space-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  background: rgba(10, 10, 14, 0.48);
+  color: var(--text, #fff8ef);
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s var(--ease-out);
+}
+
+.space-icon-btn:hover {
+  border-color: rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.14);
+  transform: translateY(-1px);
+}
+
+.space-icon-btn:active {
+  transform: scale(0.96);
+}
+
+.space-icon-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.space-side {
+  position: absolute;
+  top: calc(var(--space-head-h, 104px) + 8px);
+  right: 16px;
+  bottom: 58px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  width: 228px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 16px;
+  background: rgba(11, 13, 20, 0.62);
+  color: var(--text, #fff8ef);
+  backdrop-filter: blur(18px);
+  transition:
+    transform 0.28s var(--ease-out),
+    opacity 0.2s ease;
+}
+
+.space-shell.is-side-closed .space-side {
+  opacity: 0;
+  transform: translateX(calc(100% + 22px));
+  pointer-events: none;
+}
+
+.space-side__head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 13px 13px 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.space-side__head strong {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.space-side__head span {
+  color: rgba(255, 248, 239, 0.42);
+  font-size: 9px;
+}
+
+.space-side__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 8px 12px;
+  scrollbar-width: thin;
+}
+
+.space-group + .space-group {
+  margin-top: 12px;
+}
+
+.space-group__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 2px 4px;
+  color: rgba(255, 248, 239, 0.42);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+
+.space-group__title b {
+  color: rgba(255, 248, 239, 0.28);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.space-group__items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.space-group__empty {
+  margin: 4px 4px 0;
+  color: rgba(255, 248, 239, 0.34);
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.space-body {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(255, 248, 239, 0.76);
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.space-body:hover,
+.space-body:focus-visible {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text, #fff8ef);
+  outline: none;
+}
+
+.space-body__dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.space-body span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-hud {
+  position: absolute;
+  bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  left: 18px;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: min(330px, calc(100% - 36px));
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 13px;
+  background: rgba(9, 11, 18, 0.44);
+  backdrop-filter: blur(14px);
+  pointer-events: none;
+}
+
+.space-hud .mini-switch {
+  pointer-events: auto;
+  margin: 0;
+}
+
+.space-hud .mini-switch__copy strong {
+  color: rgba(255, 248, 239, 0.82);
+}
+
+.space-hud .mini-switch__copy small {
+  color: rgba(255, 248, 239, 0.42);
+}
+
+.space-credit {
+  margin: 0;
+  color: rgba(255, 248, 239, 0.54);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.space-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 248, 239, 0.72);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  pointer-events: none;
+  background: rgba(4, 6, 13, 0.55);
+}
+
+.space-loading[hidden],
+.space-tip[hidden] {
+  display: none;
+}
+
+.space-tip {
+  position: fixed;
+  z-index: 30;
+  padding: 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(9, 11, 18, 0.78);
+  color: var(--text, #fff8ef);
+  font-size: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(12px);
+}
+
+@media (max-width: 760px) {
+  .space-head {
+    padding: max(16px, calc(env(safe-area-inset-top, 0px) + 12px)) 16px 12px;
+  }
+
+  .space-head h2 {
+    font-size: 21px;
+  }
+
+  .space-sub {
+    font-size: 10px;
+  }
+
+  .space-side {
+    right: 10px;
+    bottom: max(108px, calc(env(safe-area-inset-bottom, 0px) + 96px));
+    width: min(214px, calc(100% - 20px));
+  }
+
+  .space-hud {
+    right: 10px;
+    bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+    left: 10px;
+    width: auto;
+    padding: 7px 8px;
+  }
+
+  .space-hud .mini-switch__copy small {
+    display: none;
+  }
+
+  .space-icon-btn {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+/* Informational list of major bodies that do not have a station model. */
+.space-group--unmodeled {
+  padding-top: 2px;
+}
+
+.space-unmodeled__row {
+  margin: 4px 2px 0;
+  color: rgba(255, 248, 239, 0.42);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+
+.space-unmodeled__type {
+  display: block;
+  margin-bottom: 2px;
+  color: rgba(255, 248, 239, 0.55);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+.space-unmodeled__note {
+  margin: 7px 2px 0;
+  color: rgba(255, 248, 239, 0.3);
+  font-size: 9px;
+  line-height: 1.5;
+}

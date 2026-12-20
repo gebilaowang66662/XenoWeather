@@ -1170,7 +1170,18 @@ body[data-weather="rain"] .plume {
 }
 
 .search-field--settings {
+  /* Same box as the API key field: 9px padding + 12px text, and a touch-sized
+     minimum so it lines up with the other inputs on a phone. */
+  height: auto;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 11px;
   margin-top: 2px;
+}
+
+.search-field--settings input {
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .search-clear {
@@ -1483,7 +1494,7 @@ body[data-weather="rain"] .plume {
 .switch-row {
   display: flex;
   align-items: center;
-  padding: 12px 14px;
+  padding: 16px 16px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.035);
@@ -1646,6 +1657,15 @@ body[data-weather="rain"] .plume {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  /* The list scrolls on its own: on a phone the page scroll used to swallow the
+     gesture and the rows below the fold were unreachable. */
+  max-height: 60vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
 }
 
 .city-results:empty {
@@ -1809,7 +1829,7 @@ body[data-weather="rain"] .plume {
   padding: 9px 20px;
   border: 0;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--atmo-color, var(--accent));
   color: #1b1108;
   font-size: 11.5px;
   font-weight: 600;
@@ -1950,7 +1970,8 @@ body[data-weather="rain"] .plume {
 }
 
 .atmo-row > span:first-child {
-  color: var(--muted);
+  color: var(--atmo-color, var(--accent));
+  opacity: 0.82;
 }
 
 .atmo-bar {
@@ -1964,11 +1985,12 @@ body[data-weather="rain"] .plume {
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: var(--accent);
+  background: var(--atmo-color, var(--accent));
 }
 
 .atmo-row b {
-  color: var(--muted);
+  color: var(--atmo-color, var(--accent));
+  opacity: 0.95;
   font-family: var(--font-display);
   font-size: 9.5px;
   font-weight: 500;
@@ -2253,7 +2275,9 @@ body[data-weather="rain"] .plume {
 /* Keep every card on a stable compositing layer: creating/destroying the
    layer at drag start/end is what made Android flash. */
 .dest-card {
-  will-change: transform;
+  /* Android runs out of compositor tiles with 16 promoted cards, which showed
+     up as blank cards while scrolling (usually the last one). */
+  will-change: auto;
   contain: layout style;
 }
 
@@ -2373,4 +2397,629 @@ body.is-fullscreen #win-full .win-btn__exit {
   /* keep the close target above the sticky gradient */
   position: relative;
   z-index: 1;
+}
+
+/* Weather / icon chips in the station editor: clickable pills that write a
+   single field, so the description can still be typed by hand. */
+.editor-chips > span {
+  margin-bottom: 6px;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 132px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.editor-chip {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 7px 11px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.editor-chip:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.editor-chip.is-active {
+  background: var(--accent, #8fd8f5);
+  border-color: var(--accent, #8fd8f5);
+  color: #10161c;
+  font-weight: 600;
+}
+/* Weather tag list + inline editor */
+.weather-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 34px;
+  padding: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+
+.weather-tags__empty {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.weather-tag {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 7px 10px;
+}
+
+.weather-tag.is-primary {
+  border-color: var(--accent, #8fd8f5);
+}
+
+.weather-tag.is-editing {
+  background: rgba(143, 216, 245, 0.22);
+}
+
+.weather-tag__label {
+  font-weight: 600;
+}
+
+.weather-tag__meta {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.weather-tag__x {
+  margin-left: 2px;
+  opacity: 0.6;
+  font-size: 11px;
+}
+
+.weather-tag:hover .weather-tag__x {
+  opacity: 1;
+}
+
+.weather-editor {
+  display: block;
+  padding-top: 4px;
+}
+
+.weather-editor select,
+.weather-editor input {
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .weather-editor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Weather editor: preset chips with glyphs, a grid of small fields */
+.weather-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 96px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+
+.weather-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+}
+
+.weather-preset__icon,
+.weather-tag__icon,
+.weather-icon-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.weather-preset__icon svg,
+.weather-tag__icon svg,
+.weather-icon-preview svg {
+  width: 16px;
+  height: 16px;
+}
+
+.weather-icon-preview {
+  width: 22px;
+  height: 22px;
+}
+
+.weather-icon-preview svg {
+  width: 22px;
+  height: 22px;
+}
+
+.weather-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.weather-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.weather-cell--icon select {
+  flex: 1 1 auto;
+}
+
+.weather-cell input,
+.weather-cell select {
+  width: 100%;
+  min-width: 0;
+}
+
+.weather-cell--chance input {
+  max-width: 64px;
+}
+
+.weather-cell__suffix {
+  opacity: 0.7;
+  font-size: 12px;
+}
+
+.weather-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.editor-chip--primary {
+  background: var(--accent, #8fd8f5);
+  border-color: var(--accent, #8fd8f5);
+  color: #10161c;
+  font-weight: 600;
+}
+
+.editor-chip--add {
+  border-style: dashed;
+}
+
+.weather-tag {
+  position: relative;
+  padding-right: 26px;
+}
+
+/* The x used to be a tiny glyph inside the chip; it is a real hit target now. */
+.weather-tag__x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0 999px 999px 0;
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.weather-tag__x:hover {
+  opacity: 1;
+  background: rgba(255, 90, 90, 0.28);
+}
+
+@media (max-width: 640px) {
+  .weather-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* In-app confirm: window.confirm cannot be styled and looks foreign here. */
+.xeno-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(6, 5, 4, 0.62);
+  backdrop-filter: blur(6px);
+}
+
+.xeno-confirm[hidden] {
+  display: none;
+}
+
+.xeno-confirm__panel {
+  width: min(380px, 100%);
+  padding: 22px 20px 18px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(38, 32, 26, 0.98), rgba(22, 19, 16, 0.98));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.xeno-confirm__text {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #f4efe7;
+}
+
+.xeno-confirm__actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.xeno-confirm__actions button {
+  min-width: 84px;
+}
+
+/* Phone layout: one field per row, full width, readable labels */
+@media (max-width: 700px) {
+  .weather-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .weather-presets {
+    max-height: 120px;
+  }
+
+  .weather-actions .editor-chip {
+    flex: 1 1 auto;
+  }
+}
+
+/* Export result line, above the custom-station hint */
+.custom-export-note {
+  margin: 6px 0 0;
+  color: var(--accent, #8fd8f5);
+  font-size: 11.5px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.custom-export-note[hidden] {
+  display: none;
+}
+
+/* Picture quality presets in the settings dialog. */
+.quality-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.quality-chip {
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.quality-chip.is-active {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.quality-chip--custom[hidden] {
+  display: none;
+}
+
+.quality-chip--custom {
+  color: var(--faint);
+  cursor: default;
+}
+
+#quality-dpr,
+#quality-fps {
+  width: 100%;
+}
+
+#quality-dpr-value,
+#quality-fps-value {
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The idle row is a div (not a label) so clicks stay local to it. */
+.quality-idle-row {
+  cursor: pointer;
+}
+
+.quality-idle-row .switch-track {
+  pointer-events: none;
+}
+
+/* The default background (no portrait) is a stack of blurred, drifting CSS
+   layers. On the low preset they stop animating, which is the part the sky
+   shader setting could not reach. */
+body[data-quality="low"] .cloud,
+body[data-quality="low"] .plume,
+body[data-quality="low"] .cloudfield,
+body[data-quality="low"] .orb {
+  animation: none !important;
+  will-change: auto;
+}
+
+body[data-quality="low"] .scene__grain,
+body[data-quality="low"] .vignette {
+  display: none;
+}
+
+/* Weather-data row: taller touch target, slightly larger title. */
+.switch-row .switch-copy strong {
+  font-size: 13.5px;
+}
+
+.switch-row .switch-copy small {
+  font-size: 10.5px;
+}
+
+/* ---------------------------------------------------------------
+   Custom weather glyphs (emoji or small uploaded image)
+   --------------------------------------------------------------- */
+.wi--emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2em;
+  line-height: 1;
+  font-style: normal;
+}
+
+img.wi--custom {
+  object-fit: contain;
+}
+
+/* ---------------------------------------------------------------
+   Weather tag editor: custom icon + season selectors
+   --------------------------------------------------------------- */
+.weather-custom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.weather-custom__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weather-custom__row input[type="text"],
+.weather-custom__row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.weather-custom .editor-chip {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 640px) {
+  .weather-custom {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------------------------------------------------------------
+   Dossier: observation timeline at the bottom
+   --------------------------------------------------------------- */
+.science-timeline {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.science-timeline h4 {
+  margin: 0 0 14px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.timeline {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 5px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.timeline__item {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 0 0 14px 24px;
+}
+
+.timeline__item:last-child {
+  padding-bottom: 0;
+}
+
+.timeline__item::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--accent, #ffcf7a);
+  background: rgb(21, 15, 11);
+  box-sizing: border-box;
+}
+
+.timeline__year {
+  flex: 0 0 auto;
+  min-width: 44px;
+  padding-top: 1px;
+  color: var(--accent, #ffcf7a);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+.timeline__text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+/* ---------------------------------------------------------------
+   Weather tag editor layout (rows): custom icon sits beside the
+   preset icon; description, detail, effect, window, chance and
+   season each get their own row.
+   --------------------------------------------------------------- */
+.weather-editor {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.weather-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weather-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.weather-row > * {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.weather-row--icons > .weather-cell--icon {
+  flex: 1 1 190px;
+}
+
+.weather-row--icons > .weather-cell--custom-icon {
+  flex: 1 1 220px;
+}
+
+.weather-cell--custom-icon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.weather-cell--custom-icon input[type="text"] {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.weather-cell--custom-icon .editor-chip {
+  flex: 0 0 auto;
+}
+
+.weather-row .weather-cell--chance {
+  flex: 0 0 92px;
+}
+
+.weather-row .weather-cell--chance input {
+  width: 100%;
+}
+
+.weather-cell--season {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* Share the whole row on every width. With flex 0 0 auto on desktop the
+     two selects (flex-basis 0) collapsed to their arrow width and the month
+     text was clipped. */
+  flex: 1 1 100%;
+}
+
+.weather-cell--season select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 64px;
+}
+
+.weather-cell__caption {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.weather-cell__dash {
+  flex: 0 0 auto;
+  opacity: 0.5;
+}
+
+@media (max-width: 520px) {
+  .weather-row > *,
+  .weather-row--icons > .weather-cell--icon,
+  .weather-row--icons > .weather-cell--custom-icon,
+  .weather-row .weather-cell--chance {
+    flex: 1 1 100%;
+  }
+  .weather-cell--season {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+}
+
+/* The custom-station dialog declares #station-editor-dialog select { width: 100% }.
+   That ID rule was more specific than the season-select rule and stretched the
+   two season dropdowns past the dialog on phones. Let the two selects share
+   the season row instead. */
+#station-editor-dialog .weather-cell--season {
+  min-width: 0;
+}
+
+#station-editor-dialog .weather-cell--season select {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
 }

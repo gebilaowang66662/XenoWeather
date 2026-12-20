@@ -1,4 +1,4 @@
-﻿/* XenoWeather — interface, forecast model, station navigation. */
+/* XenoWeather — interface, forecast model, station navigation. */
 
 (function () {
   'use strict';
@@ -100,64 +100,7 @@
     }
   };
 
-  const ICONS = {
-    acid:
-      '<path d="M8 19.4h15.8a3.9 3.9 0 0 0 .3-7.8 6.7 6.7 0 0 0-12.7-1.2A4.8 4.8 0 0 0 8 19.4Z"/><path class="wi-drop" d="m11.7 22.2-1.3 3.6"/><path class="wi-drop" style="animation-delay:.38s" d="m16.1 22.2-1.3 3.6"/><path class="wi-drop" style="animation-delay:.76s" d="m20.5 22.2-1.3 3.6"/>',
-    clouds:
-      '<path d="M7.8 20.4h16a4.1 4.1 0 0 0 .3-8.2 6.6 6.6 0 0 0-12.7-1.1 4.9 4.9 0 0 0-3.6 9.3Z"/><path d="M10.5 25h10" opacity=".42"/>',
-    storm:
-      '<path d="M8 18.9h15.7a3.8 3.8 0 0 0 .2-7.6A6.6 6.6 0 0 0 11.3 10 4.8 4.8 0 0 0 8 18.9Z"/><path class="wi-bolt" d="m16.8 20.5-3 4.9h3.5l-1 3.2 5.3-6.4h-3.6l1.7-1.7Z"/>',
-    lightning:
-      '<path d="M7.8 18.2h15.9a3.9 3.9 0 0 0 .1-7.7A6.6 6.6 0 0 0 11.2 9.4 4.8 4.8 0 0 0 7.8 18.2Z"/><path class="wi-bolt" d="m14.2 20.2-2.8 4.6h3.3l-1 3 4.8-6h-3.2l1.4-1.6Z"/><path class="wi-bolt" style="animation-delay:.55s" d="m22 20.2-2.4 4h2.8l-.9 2.6 4.2-5.2h-2.9l1.2-1.4Z"/>',
-    haze:
-      '<path d="M6 11.8c4.4-2.5 15.6-2.5 20 0"/><path d="M4.5 16.4c5.4-2.4 17.6-2.4 23 0"/><path d="M8.5 21c4-1.7 11-1.7 15 0"/>',
-    heat:
-      '<circle cx="16" cy="15" r="4.6"/><path d="M16 3.5v3M16 23.5v3M5.5 15h3M23.5 15h3M8.6 7.6l2.1 2.1M21.3 20.3l2.1 2.1M23.4 7.6l-2.1 2.1M10.7 20.3l-2.1 2.1"/>',
-    ash:
-      '<path d="M8 18.8h15.8a3.9 3.9 0 0 0 .2-7.8A6.6 6.6 0 0 0 11.3 9.8 4.8 4.8 0 0 0 8 18.8Z"/><circle class="wi-fill" cx="12" cy="23" r="1"/><circle class="wi-fill" cx="17" cy="26" r="1.2"/><circle class="wi-fill" cx="21.5" cy="23.4" r=".9"/>',
-    dust:
-      '<path d="M6 13.2c2.8-5.2 10.8-5.5 14.6-1.2 3.7 4.2.4 9.3-3.7 9.1-3.5-.2-4.8-4.2-2.1-6 2.3-1.5 5.3.2 4.4 2.7"/><circle class="wi-fill" cx="8" cy="21.5" r=".8"/><circle class="wi-fill" cx="12" cy="25.2" r=".65"/><circle class="wi-fill" cx="23.5" cy="8.2" r=".7"/>',
-    clear:
-      '<circle cx="16" cy="16" r="5.8"/><path d="M16 3.8v3.4M16 24.8v3.4M3.8 16h3.4M24.8 16h3.4M7.4 7.4l2.4 2.4M22.2 22.2l2.4 2.4M24.6 7.4l-2.4 2.4M9.8 22.2l-2.4 2.4"/>',
-    frost:
-      '<path d="M16 5.5v21M6.7 10.8l18.6 10.4M25.3 10.8 6.7 21.2"/><path d="m16 9.5-2.4-2.4M16 9.5l2.4-2.4M16 22.5l-2.4 2.4M16 22.5l2.4 2.4M9.8 13.3 6.6 12.7M9.8 13.3l-1.4 3M22.2 18.7l3.2.6M22.2 18.7l1.4-3"/>',
-    methane:
-      '<path d="M8 19.2h15.7a3.8 3.8 0 0 0 .2-7.6A6.6 6.6 0 0 0 11.3 10 4.8 4.8 0 0 0 8 19.2Z"/><path class="wi-drop" d="M13 22.2l-.8 2.1"/><path class="wi-drop" style="animation-delay:.5s" d="M18.2 22.2l-.8 2.1"/>',
-    calm:
-      '<path d="M5 14.5c4.4-4.5 9.3-4.2 12.3-.1 3 4.2 6.2 3.1 9.2-.4"/><path d="M7 21.5h11"/><circle class="wi-fill" cx="23" cy="21.5" r="1"/>',
-    ice:
-      '<circle cx="16" cy="16" r="9.6" opacity=".32"/><path d="M16 6.3v19.4M7.6 11.2l16.8 9.6M24.4 11.2 7.6 20.8"/><path d="m16 9.8-2-2M16 9.8l2-2M16 22.2l-2 2M16 22.2l2 2"/>',
-    ring:
-      '<circle cx="16" cy="16" r="5.7"/><ellipse cx="16" cy="16" rx="12" ry="4.3" transform="rotate(-17 16 16)"/><circle class="wi-fill" cx="4.8" cy="19.2" r=".8"/>',
-    geyser:
-      '<path d="M4.6 27.2 11 17.1l4 4.4 4.3-7.5 8.2 13.2Z"/><path class="wi-drop" d="M16.5 13V5.6"/><path class="wi-drop" style="animation-delay:.4s" d="M12.8 12.4V8.4"/><path class="wi-drop" style="animation-delay:.7s" d="M20.3 12.4V7.5"/>',
-    snow:
-      '<path d="M10.2 7.5v9.4M6 10l8.4 4.4M14.4 10 6 14.4"/><path d="M21.8 15.2v9.3M17.6 17.6l8.4 4.4M26 17.6l-8.4 4.4"/>',
-    aurora:
-      '<path d="M4 22c2.2-8 5.5-13 8.2-13 3.2 0 3.6 6.3 6.2 6.3 2.5 0 3-7.7 5.4-7.7 2.3 0 3.8 8.1 4.2 14.4"/><path d="M4 25.5c4.8-4.2 7.8-5.3 10.5-5.3 3 0 4.2 3.2 6.8 3.2 2 0 3.2-2.1 6.7-2.7" opacity=".55"/>',
-    fissure:
-      '<path d="M5 5.5 12 12l-3.5 3.5 8 7-3 3 9 4"/><path d="M22.3 5.2 20 10.5l3.6 2.1-2.8 5" opacity=".42"/>',
-    diamond:
-      '<path d="M10 11h12l-6 15-6-15Z"/><path d="M10 11l3-4h6l3 4M13 11l3 15 3-15"/><path class="wi-twinkle" d="M25 5v4M23 7h4M7 20v3M5.5 21.5h3"/>',
-    wind:
-      '<path d="M4 11h14a3 3 0 1 0-3-3"/><path d="M4 16h19a3 3 0 1 1-3 3"/><path d="M4 21h11"/>',
-    sun:
-      '<circle cx="16" cy="16" r="5.6"/><path d="M16 3.4v3.2M16 25.4v3.2M3.4 16h3.2M25.4 16h3.2M6.9 6.9l2.3 2.3M22.8 22.8l2.3 2.3M25.1 6.9l-2.3 2.3M9.2 22.8l-2.3 2.3"/><circle class="wi-fill" cx="14" cy="14" r="1.1"/><circle class="wi-fill" cx="18.4" cy="17.6" r=".8"/>',
-    rain:
-      '<path d="M7.8 18.6h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 9.6 4.8 4.8 0 0 0 7.8 18.6Z"/><path class="wi-drop" d="M11 21.4 9.6 25.6"/><path class="wi-drop" style="animation-delay:.34s" d="M15.8 21.4 14.4 25.6"/><path class="wi-drop" style="animation-delay:.68s" d="M20.6 21.4 19.2 25.6"/>',
-    hail:
-      '<path d="M7.8 18.4h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 9.4 4.8 4.8 0 0 0 7.8 18.4Z"/><circle class="wi-fill" cx="11.4" cy="23" r="1.2"/><circle class="wi-fill" cx="16" cy="25.6" r="1.2"/><circle class="wi-fill" cx="20.6" cy="22.4" r="1.2"/>',
-    drizzle:
-      '<path d="M7.8 18.6h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 9.6 4.8 4.8 0 0 0 7.8 18.6Z"/><path class="wi-drop" d="M12.4 21.6 11.4 24.4"/><path class="wi-drop" style="animation-delay:.5s" d="M17.6 21.6 16.6 24.4"/>',
-    sleet:
-      '<path d="M7.8 18.6h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 9.6 4.8 4.8 0 0 0 7.8 18.6Z"/><path class="wi-drop" d="M11.4 21.6 10.4 24.6"/><circle class="wi-fill" cx="16.4" cy="23.6" r="1.1"/><path class="wi-drop" style="animation-delay:.5s" d="M21 21.6 20 24.6"/>',
-    blizzard:
-      '<path d="M7.8 17.6h15.9a3.9 3.9 0 0 0 .2-7.7A6.6 6.6 0 0 0 11.3 8.6 4.8 4.8 0 0 0 7.8 17.6Z"/><path d="M6 22.6c4.4-1.6 15.6-1.6 20 0"/><path d="M8 26.4c4-1.4 10.4-1.4 14 0"/>',
-    fog:
-      '<path d="M6 11.8c4.4-2.5 15.6-2.5 20 0"/><path d="M4.5 16.4c5.4-2.4 17.6-2.4 23 0"/><path d="M8.5 21c4-1.7 11-1.7 15 0"/>',
-    tornado:
-      '<path d="M6 8h20M8.6 12.4h14.8M11 16.8h10M13.4 21.2h5.2M15.6 25.4h2.2"/>'
-  };
+  const ICONS = window.XENO_ICONS || {};
 
   const dom = {
     body: document.body,
@@ -318,8 +261,63 @@
   }
 
   function icon(name, className) {
-    const paths = ICONS[name] || ICONS.clouds;
-    return `<svg class="wi${className ? ' ' + className : ''}" viewBox="0 0 32 32" aria-hidden="true">${paths}</svg>`;
+    const raw = typeof name === 'string' ? name.trim() : '';
+    const cls = 'wi' + (className ? ' ' + className : '');
+    if (raw.indexOf('data:image/') === 0) {
+      return `<img class="${cls} wi--custom" src="${raw.replace(/"/g, '&quot;')}" alt="" aria-hidden="true">`;
+    }
+    if (ICONS[raw]) {
+      return `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true">${ICONS[raw]}</svg>`;
+    }
+    // A non-ASCII glyph (emoji) works as a custom weather icon. Anything else
+    // unknown falls back to the cloud so a bad value can never blank the card.
+    if (raw && /[^\x00-\x7F]/.test(raw) && raw.length <= 16) {
+      const safe = raw.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]);
+      return `<span class="${cls} wi--emoji" aria-hidden="true">${safe}</span>`;
+    }
+    return `<svg class="${cls}" viewBox="0 0 32 32" aria-hidden="true">${ICONS.clouds}</svg>`;
+  }
+
+  // The station editor draws the same weather glyphs as the hero.
+  window.XenoIcons = { icon };
+
+  // Approximate CPK colours of the elements each gas is made of, so a dossier
+  // reads like a chemistry chart instead of one flat accent colour.
+  const ATMO_COLORS = {
+    氢气: '#e8eef5',
+    氦气: '#c9f0ff',
+    氧气: '#ff5b4a',
+    氮气: '#4f7dff',
+    二氧化碳: '#8d8f96',
+    一氧化碳: '#9aa0a8',
+    甲烷: '#6f7681',
+    氨气: '#5f8dff',
+    水蒸气: '#ff6f5e',
+    二氧化硫: '#e3c400',
+    硫化氢: '#ffe066',
+    氩气: '#7fd4ff',
+    氖气: '#ff8a5c',
+    氮霜: '#8fb6ff',
+    二氧化碳霜: '#a8aab0',
+    二氧化硫霜: '#efe08a',
+    硫磺雾: '#e8d24a',
+    钠: '#ffb347',
+    钾: '#c58cff',
+    铁: '#ff9d5c',
+    硅: '#d8c3a5',
+    硅酸盐: '#d8c3a5',
+    镁: '#a8d8a0',
+    钙: '#9be3c8',
+    碳氢霾: '#b08a5a'
+  };
+
+  function atmoColor(label) {
+    const key = String(label || '').trim();
+    if (ATMO_COLORS[key]) return ATMO_COLORS[key];
+    const hit = Object.keys(ATMO_COLORS).find(
+      (name) => key.includes(name) || name.includes(key)
+    );
+    return hit ? ATMO_COLORS[hit] : '';
   }
 
   function convertTemp(celsius) {
@@ -860,7 +858,12 @@
         window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en'
           ? statusEntry[1]
           : statusEntry[0];
-      dom.sourceBadgeText.textContent = `${statusText} · ${providerInfo().name}`;
+      const provider = providerInfo();
+      const providerName =
+        window.XenoI18n && window.XenoI18n.get && window.XenoI18n.get() === 'en'
+          ? provider.nameEn || provider.name
+          : provider.name;
+      dom.sourceBadgeText.textContent = `${statusText} · ${providerName}`;
     }
     dom.sourceBadge.dataset.status = status;
   }
@@ -1612,7 +1615,12 @@
       if (dom.search) dom.search.value = '';
       if (dom.searchClear) dom.searchClear.hidden = true;
     }
-    if (state.sortMode) renderDestinationCards();
+    if (state.sortMode) {
+      if (window.XenoSideNav && typeof window.XenoSideNav.show === 'function') {
+        window.XenoSideNav.show(dom.destinations, 'dest-builtin');
+      }
+      renderDestinationCards();
+    }
   }
 
   function t(key, vars) {
@@ -1626,6 +1634,15 @@
     if (!holder) return;
     holder.setAttribute('data-location', location.id);
     window.XenoPortrait.renderPicker(holder, location.id);
+    // A dossier always opens on the imagery page; switching planets while the
+    // info page is visible resets the paged body the same way settings does.
+    if (window.XenoSideNav && typeof window.XenoSideNav.show === 'function') {
+      window.XenoSideNav.show(dom.scienceDialog, 'science-imagery');
+    }
+    if (dom.scienceBody) dom.scienceBody.scrollTop = 0;
+    if (window.XenoSideNav && typeof window.XenoSideNav.refresh === 'function') {
+      window.XenoSideNav.refresh();
+    }
   }
 
   function renderScience(location) {
@@ -1641,17 +1658,103 @@
         : '自定义天体的资料由你填写。';
 
     if (!science) {
+      const english = Boolean(
+        window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
+      );
+      const typeDef =
+        window.XenoBodyTypes && window.XenoBodyTypes.byId
+          ? window.XenoBodyTypes.byId(location.bodyType || 'planet')
+          : null;
+      const bodyData = location.bodyData || {};
+      // The editor collects the type-specific fields (radius, mass, parent
+      // body, ...) but the dossier used to drop them, so a filled-in custom
+      // body looked emptier than a built-in one.
+      const typeRows =
+        typeDef && Array.isArray(typeDef.fields)
+          ? typeDef.fields
+              .map((item) => {
+                const raw = bodyData[item.key];
+                if (
+                  raw === undefined ||
+                  raw === null ||
+                  String(raw).trim() === ''
+                ) {
+                  return '';
+                }
+                let value = String(raw).trim();
+                if (Array.isArray(item.options)) {
+                  const option = item.options.find(
+                    (entry) => entry.value === value
+                  );
+                  if (option) value = english ? option.en : option.zh;
+                }
+                const label = english ? item.en : item.zh;
+                const hintText = english
+                  ? item.hintEn || item.hint || ''
+                  : item.hint || '';
+                return `<div class="science-row"><span>${label}</span><strong>${value}</strong><small>${hintText}</small></div>`;
+              })
+              .join('')
+          : '';
+      const typeLabel = typeDef
+        ? english
+          ? typeDef.en
+          : typeDef.zh
+        : t('science.customStation');
+      // Same atmosphere bars the built-in planets show, parsed from the
+      // "氮 78, 氧 21" string the editor stores.
+      const customAtmo = (
+        Array.isArray(location.atmosphere) ? location.atmosphere : []
+      ).filter((item) => item && item.label && Number(item.value) > 0);
+      // Only bodies that actually carry an envelope get "主要大气成分"; stars,
+      // galaxies, nebulae and the like list bulk composition instead.
+      const compositionOnly =
+        window.XenoBodyTypes && window.XenoBodyTypes.compositionOnly
+          ? window.XenoBodyTypes.compositionOnly(location.bodyType || 'planet')
+          : false;
+      const customAtmoHtml = customAtmo.length
+        ? `<section class="science-atmo"><h4>${t(
+            compositionOnly ? 'science.composition' : 'science.atmosphere'
+          )}</h4>${customAtmo
+            .map(
+              (item) => `
+              <div class="atmo-row"${
+                atmoColor(item.label)
+                  ? ` style="--atmo-color: ${atmoColor(item.label)}"`
+                  : ''
+              }>
+                <span>${sceneText(item.label)}</span>
+                <span class="atmo-bar"><i style="width:${Math.min(
+                  100,
+                  item.value
+                )}%"></i></span>
+                <b>${item.value}%</b>
+              </div>`
+            )
+            .join('')}</section>`
+        : '';
       dom.scienceBody.innerHTML = `
-        <section class="portrait-picker" data-location="${location.id}"></section>
-        <div class="science-rows">
-          <div class="science-row"><span>${t('science.type')}</span><strong>${t('science.customStation')}</strong><small>${t('science.notRealBody')}</small></div>
-          <div class="science-row"><span>${t('science.coords')}</span><strong>${location.coords}</strong><small></small></div>
-          <div class="science-row"><span>${t('science.temp')}</span><strong>${formatTemp(location.temp)}</strong><small>${t('science.custom')}</small></div>
-          <div class="science-row"><span>${t('science.highLow')}</span><strong>${formatTemp(location.high)} / ${formatTemp(location.low)}</strong><small>${t('science.custom')}</small></div>
-          <div class="science-row"><span>${t('science.pressure')}</span><strong>${location.pressure}</strong><small></small></div>
-          <div class="science-row"><span>${t('science.gravity')}</span><strong>${location.gravity}</strong><small></small></div>
-        </div>
-        <p class="science-source">${t('science.customSource')}</p>`;
+        <section class="science-page" id="science-imagery" data-sidenav-page role="tabpanel">
+          <section class="portrait-picker" data-location="${location.id}"></section>
+        </section>
+        <section class="science-page" id="science-info" data-sidenav-page role="tabpanel" hidden>
+          <div class="science-rows">
+            <div class="science-row"><span>${t('science.type')}</span><strong>${typeLabel}</strong><small>${t('science.notRealBody')}</small></div>
+            <div class="science-row"><span>${t('science.coords')}</span><strong>${location.coords}</strong><small></small></div>
+            <div class="science-row"><span>${t('science.temp')}</span><strong>${formatTemp(location.temp)}</strong><small>${t('science.custom')}</small></div>
+            <div class="science-row"><span>${t('science.highLow')}</span><strong>${formatTemp(location.high)} / ${formatTemp(location.low)}</strong><small>${t('science.custom')}</small></div>
+            <div class="science-row"><span>${t('science.pressure')}</span><strong>${location.pressure}</strong><small></small></div>
+            <div class="science-row"><span>${t('science.gravity')}</span><strong>${location.gravity}</strong><small></small></div>
+            ${typeRows}
+          </div>
+          ${customAtmoHtml}
+          ${
+            location.fact
+              ? `<ul class="science-notes"><li>${sceneText(location.fact)}</li></ul>`
+              : ''
+          }
+          <p class="science-source">${t('science.customSource')}</p>
+        </section>`;
       mountPortraitPicker(location);
       return;
     }
@@ -1672,7 +1775,7 @@
       ? atmosphere
           .map(
             (item) => `
-          <div class="atmo-row">
+          <div class="atmo-row"${atmoColor(item.label) ? ` style="--atmo-color: ${atmoColor(item.label)}"` : ''}>
             <span>${sceneText(item.label)}</span>
             <span class="atmo-bar"><i style="width:${Math.min(100, item.value)}%"></i></span>
             <b>${item.value}%</b>
@@ -1685,19 +1788,44 @@
       .map((note) => `<li>${sceneText(note)}</li>`)
       .join('');
 
+    const timelineData =
+      (window.XENO_TIMELINE && window.XENO_TIMELINE[location.id]) || [];
+    const timelineEn = Boolean(
+      window.XenoSceneI18n && window.XenoSceneI18n.isEnglish()
+    );
+    const timelineHtml = timelineData.length
+      ? `<section class="science-timeline">
+          <h4>${t('science.timeline')}</h4>
+          <ol class="timeline">${timelineData
+            .map(
+              (item) => `
+            <li class="timeline__item">
+              <span class="timeline__year">${item.y}</span>
+              <p class="timeline__text">${timelineEn ? item.en : item.zh}</p>
+            </li>`
+            )
+            .join('')}</ol>
+        </section>`
+      : '';
+
     dom.scienceBody.innerHTML = `
-      <section class="portrait-picker" data-location="${location.id}"></section>
-      <div class="science-head">
-        <span class="science-type">${sceneText(science.type || '')}</span>
-        <h3>${sceneText(science.name || location.planet)}<small>${science.nameEn || location.planetEn}</small></h3>
-      </div>
-      <div class="science-rows">${rows}</div>
-      <section class="science-atmo">
-        <h4>${t('science.atmosphere')}</h4>
-        ${atmosphereHtml}
+      <section class="science-page" id="science-imagery" data-sidenav-page role="tabpanel">
+        <section class="portrait-picker" data-location="${location.id}"></section>
       </section>
-      <ul class="science-notes">${notes}</ul>
-      <p class="science-source">${t('science.source', { source: sceneText(science.source || 'NASA') })}</p>`;
+      <section class="science-page" id="science-info" data-sidenav-page role="tabpanel" hidden>
+        <div class="science-head">
+          <span class="science-type">${sceneText(science.type || '')}</span>
+          <h3>${sceneText(science.name || location.planet)}<small>${science.nameEn || location.planetEn}</small></h3>
+        </div>
+        <div class="science-rows">${rows}</div>
+        <section class="science-atmo">
+          <h4>${t(science.atmosphereTitleKey || 'science.atmosphere')}</h4>
+          ${atmosphereHtml}
+        </section>
+        <ul class="science-notes">${notes}</ul>
+        ${timelineHtml}
+        <p class="science-source">${t('science.source', { source: sceneText(science.source || 'NASA') })}</p>
+      </section>`;
     mountPortraitPicker(location);
   }
 
@@ -2331,6 +2459,9 @@
 
     freezeSceneTransitions();
     state.index = nextIndex;
+    document.dispatchEvent(
+      new CustomEvent('xeno:station', { detail: { id: LOCATIONS[nextIndex].id } })
+    );
     dom.body.classList.remove('is-entering');
 
 
@@ -2438,6 +2569,17 @@
     dom.body.classList.toggle('is-locked', open);
   }
 
+  // The backdrop has two renderers (the 2D particle canvas and the WebGL
+  // scenery). One entry point means a pause can never be released in only one
+  // of them, which is how the sky used to stay blank after a portrait closed.
+  // File scope matters: bindEvents() cannot see anything declared inside it.
+  function pauseBackdrop(reason, on) {
+    if (state.sky) state.sky.setReason(reason, on);
+    // The shader backdrop only cares about dialogs; it keeps running behind a
+    // photo, which is what makes the photo edges shimmer.
+    if (state.sceneGl && reason === 'modal') state.sceneGl.setPaused(Boolean(on));
+  }
+
   function openDialog(dialog) {
     if (!dialog || dialog.open) {
       // Re-opening during the closing fade: just cancel the fade.
@@ -2448,8 +2590,7 @@
     }
     dialog.showModal();
     dom.body.classList.add('is-locked');
-    if (state.sky) state.sky.setModalPaused(true);
-    if (state.sceneGl) state.sceneGl.setPaused(true);
+    pauseBackdrop('modal', true);
     if (dialog === dom.destinations) {
       staggerIn(dom.destGrid, '.dest-card', { step: 18, limit: 15 });
     } else if (dialog === dom.sheet) {
@@ -2520,9 +2661,8 @@
     'close',
     () => {
       if (!state.sky) return;
-      const stillOpen = document.querySelector('dialog[open]');
-      state.sky.setModalPaused(Boolean(stillOpen));
-      if (state.sceneGl) state.sceneGl.setPaused(Boolean(stillOpen));
+      const stillOpen = Boolean(document.querySelector('dialog[open]'));
+      pauseBackdrop('modal', stillOpen);
     },
     true
   );
@@ -2542,11 +2682,25 @@
 
   function bindGridSort() {
     let drag = null;
+    let autoScrollTimer = 0;
+    let autoScrollTime = 0;
+    const AUTO_SCROLL_EDGE = 56;
+    const AUTO_SCROLL_MIN = 90;
+    const AUTO_SCROLL_MAX = 260;
 
     function removeDragListeners() {
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('pointerup', onPointerUp);
       document.removeEventListener('pointercancel', onPointerUp);
+      stopAutoScroll();
+    }
+
+    function stopAutoScroll() {
+      if (autoScrollTimer) {
+        window.clearInterval(autoScrollTimer);
+        autoScrollTimer = 0;
+      }
+      autoScrollTime = 0;
     }
 
     function finishDrag() {
@@ -2566,9 +2720,8 @@
       state.orderSaved = true;
     }
 
-    function onPointerMove(event) {
-      if (!drag || event.pointerId !== drag.pointerId) return;
-      if (event.cancelable) event.preventDefault();
+    function updateDragPosition() {
+      if (!drag) return;
       const cards = [...dom.destGrid.querySelectorAll('.dest-card')].filter(
         (item) => item !== drag.card
       );
@@ -2576,8 +2729,8 @@
       for (const card of cards) {
         const rect = card.getBoundingClientRect();
         const centerX = rect.left + rect.width / 2;
-        const inRow = event.clientY >= rect.top && event.clientY <= rect.bottom;
-        if (event.clientY < rect.top || (inRow && event.clientX < centerX)) {
+        const inRow = drag.lastY >= rect.top && drag.lastY <= rect.bottom;
+        if (drag.lastY < rect.top || (inRow && drag.lastX < centerX)) {
           before = card;
           break;
         }
@@ -2598,9 +2751,86 @@
       const box = drag.card.getBoundingClientRect();
       const baseLeft = box.left - drag.dx;
       const baseTop = box.top - drag.dy;
-      drag.dx = event.clientX - drag.offsetX - baseLeft;
-      drag.dy = event.clientY - drag.offsetY - baseTop;
+      drag.dx = drag.lastX - drag.offsetX - baseLeft;
+      drag.dy = drag.lastY - drag.offsetY - baseTop;
       drag.card.style.transform = `translate(${drag.dx}px, ${drag.dy}px)`;
+    }
+
+    function scrollBox() {
+      return dom.destGrid.closest('[data-sidenav-scroll]');
+    }
+
+    function autoScrollTick() {
+      if (!drag) {
+        stopAutoScroll();
+        return;
+      }
+      const box = scrollBox();
+      if (!box) {
+        stopAutoScroll();
+        return;
+      }
+      const rect = box.getBoundingClientRect();
+      const header = box.querySelector('[data-sidenav-header]');
+      let visibleTop = rect.top;
+      if (header) {
+        const headerRect = header.getBoundingClientRect();
+        visibleTop = Math.max(
+          rect.top,
+          Math.min(rect.bottom, headerRect.bottom)
+        );
+      }
+      let direction = 0;
+      let depth = 0;
+      if (drag.lastY < visibleTop + AUTO_SCROLL_EDGE) {
+        direction = -1;
+        depth = visibleTop + AUTO_SCROLL_EDGE - drag.lastY;
+      } else if (drag.lastY > rect.bottom - AUTO_SCROLL_EDGE) {
+        direction = 1;
+        depth = drag.lastY - (rect.bottom - AUTO_SCROLL_EDGE);
+      }
+      if (!direction) {
+        stopAutoScroll();
+        return;
+      }
+      const maxScroll = Math.max(0, box.scrollHeight - box.clientHeight);
+      if (
+        direction < 0
+          ? box.scrollTop <= 0
+          : box.scrollTop >= maxScroll - 0.5
+      ) {
+        stopAutoScroll();
+        return;
+      }
+      const at = window.performance.now();
+      const delta = Math.min(
+        0.05,
+        autoScrollTime ? (at - autoScrollTime) / 1000 : 0.016
+      );
+      autoScrollTime = at;
+      const strength = Math.max(0, Math.min(1, depth / 140));
+      const speed =
+        AUTO_SCROLL_MIN + (AUTO_SCROLL_MAX - AUTO_SCROLL_MIN) * strength;
+      box.scrollTop = Math.max(
+        0,
+        Math.min(maxScroll, box.scrollTop + direction * speed * delta)
+      );
+      updateDragPosition();
+    }
+
+    function ensureAutoScroll() {
+      if (autoScrollTimer) return;
+      autoScrollTime = 0;
+      autoScrollTimer = window.setInterval(autoScrollTick, 16);
+    }
+
+    function onPointerMove(event) {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      if (event.cancelable) event.preventDefault();
+      drag.lastX = event.clientX;
+      drag.lastY = event.clientY;
+      updateDragPosition();
+      ensureAutoScroll();
     }
 
     function onPointerUp(event) {
@@ -2622,7 +2852,9 @@
         offsetX: event.clientX - rect.left,
         offsetY: event.clientY - rect.top,
         dx: 0,
-        dy: 0
+        dy: 0,
+        lastX: event.clientX,
+        lastY: event.clientY
       };
       card.classList.add('is-dragging');
       dom.destGrid.classList.add('is-dragging');
@@ -2631,6 +2863,7 @@
       });
       document.addEventListener('pointerup', onPointerUp);
       document.addEventListener('pointercancel', onPointerUp);
+      ensureAutoScroll();
       if (event.cancelable) event.preventDefault();
     });
 
@@ -2788,6 +3021,9 @@
     dom.openDestinations.addEventListener('click', () => {
       if (state.sortMode) setSortMode(false);
       renderDestinationCards();
+      if (window.XenoSideNav && typeof window.XenoSideNav.show === 'function') {
+        window.XenoSideNav.show(dom.destinations, 'dest-builtin');
+      }
       openDialog(dom.destinations);
     });
     dom.closeDestinations.addEventListener('click', () => {
@@ -2814,6 +3050,13 @@
     dom.search.addEventListener('input', (event) => {
       state.query = event.target.value;
       dom.searchClear.hidden = !state.query;
+      if (
+        state.query.trim() &&
+        window.XenoSideNav &&
+        typeof window.XenoSideNav.show === 'function'
+      ) {
+        window.XenoSideNav.show(dom.destinations, 'dest-builtin');
+      }
       renderDestinationCards();
     });
 
@@ -2955,6 +3198,7 @@
       dom.destinations,
       dom.sheet,
       dom.scienceDialog,
+      $('#space-dialog'),
       $('#station-editor-dialog'),
       $('#settings-dialog')
     ].filter(Boolean);
@@ -3099,10 +3343,46 @@
   }
 
   function bindWindowControls() {
-    if (!window.xenoWindow || !dom.windowControls) return;
+    if (!dom.windowControls) return;
     const controls = dom.windowControls;
-    controls.hidden = false;
-    dom.body.classList.add('is-desktop');
+    const home = controls.parentElement;
+    const homeAnchor = controls.nextSibling;
+
+    // Modal dialogs live in the browser's top layer, above the topbar's fixed
+    // controls. Keep the real controls with the topmost standard dialog so the
+    // four window buttons stay reachable (and keep their cover/reveal
+    // behaviour) on settings, the dossier, the observatory picker and other
+    // dialogs. The full-screen viewing/space preview brings its own chrome, so
+    // it is deliberately excluded.
+    function syncControlsLayer() {
+      const dialogs = Array.from(
+        document.querySelectorAll('dialog[open]:not(.space-dialog)')
+      );
+      const top = dialogs.length ? dialogs[dialogs.length - 1] : null;
+      const target = top || home;
+      if (controls.parentElement !== target) {
+        if (target === home) {
+          home.insertBefore(
+            controls,
+            homeAnchor && homeAnchor.parentNode === home ? homeAnchor : null
+          );
+        } else {
+          target.insertBefore(controls, target.firstChild);
+        }
+        controls.classList.remove('is-visible');
+      }
+      controls.classList.toggle('window-controls--in-dialog', Boolean(top));
+    }
+
+    syncControlsLayer();
+    const layerObserver = new MutationObserver(syncControlsLayer);
+    layerObserver.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['open'],
+      childList: true
+    });
+
     // The buttons only appear while the pointer is over the top-right corner,
     // and they hide again on any window resize (maximise / restore).
     const show = () => controls.classList.add('is-visible');
@@ -3113,6 +3393,10 @@
     controls.addEventListener('focusout', hide);
     window.addEventListener('resize', hide);
     window.addEventListener('blur', hide);
+
+    if (!window.xenoWindow) return;
+    controls.hidden = false;
+    dom.body.classList.add('is-desktop');
     const min = $('#win-min');
     const max = $('#win-max');
     const close = $('#win-close');
@@ -3293,14 +3577,15 @@
 
     if (window.XenoSky && dom.canvas) {
       state.sky = new window.XenoSky(dom.canvas);
+      window.__xenoSky = state.sky;
       // Pause the backdrop canvas while the page moves, resume when it settles.
       let scrollTimer = null;
       const onScroll = () => {
-        if (state.sky) state.sky.pausedByScroll = true;
+        if (state.sky) state.sky.setReason('scroll', true);
         dom.body.classList.add('is-scrolling');
         window.clearTimeout(scrollTimer);
         scrollTimer = window.setTimeout(() => {
-          if (state.sky) state.sky.pausedByScroll = false;
+          if (state.sky) state.sky.setReason('scroll', false);
           dom.body.classList.remove('is-scrolling');
         }, 140);
       };
@@ -3385,13 +3670,14 @@
     }, prefersReducedMotion ? 500 : 1500);
   }
 
-  window.XenoApp = {
-    selectLocation,
-    refresh: () => updateAll({ skipHash: true }),
+window.XenoApp = {
+  selectLocation,
+  currentId: () => (currentLocation() ? currentLocation().id : ''),
+  refresh: () => updateAll({ skipHash: true }),
     showToast,
     // Video portraits pause the particle loop; images keep it.
     setVideoAtmosphere: (on) => {
-      if (state.sky) state.sky.setCoverPaused(Boolean(on));
+      if (state.sky) state.sky.setReason('video', Boolean(on));
     },
     debug: () => ({
       status: state.realStatus,

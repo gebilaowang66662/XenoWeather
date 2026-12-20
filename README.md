@@ -22,6 +22,7 @@
 
 ---
 
+
 XenoWeather broadcasts the "live weather" of **15 observatories across the solar system** on one immersive screen: solar flares, sulphuric-acid rain on Venus, planet-wide dust storms on Mars, Jupiter's Great Red Spot, the ice geysers of Enceladus… The weather, alerts and observing sequences are **100% fictional entertainment**; the facts in the planet dossiers come from NASA.
 
 ## Screenshots
@@ -78,10 +79,15 @@ python -m http.server 8123
 - **15 stations**: the Sun, the eight planets, the Moon, Io, Europa, Titan, Enceladus and Pluto.
 - **Inside-out default order**: Sun → Mercury → Venus → Earth → Moon → Mars → Io → Jupiter → Europa → Saturn → Titan → Enceladus → Uranus → Neptune → Pluto.
 - **Station search**: filter instantly by body name, station name, English name or coordinates.
-- **Drag to sort**: open **Stations → Sort** and drag the handle in the corner of each card (touch and keyboard arrows both work). **Done** syncs the order to the home dots, the prev/next buttons and swipe navigation; one click restores the default.
+- **Drag to sort**: open **Stations → Sort** and drag the handle in the corner of each card (touch and keyboard arrows both work). Dragging above or below the list edge slowly auto-scrolls the list so off-screen cards remain reachable. **Done** syncs the order to the home dots, the prev/next buttons and swipe navigation; one click restores the default.
 - **Custom stations**: shown as planet tiles, editable from the corner of each tile; the dashed tile at the end creates a new one; **Manage** enables multi-select deletion. Sky, horizon and accent colours, weather icon, particle effect, terrain and sky body are all configurable. The 15 built-in stations cannot be deleted.
 - **AI fill**: inside the custom-station editor, **AI fill** copies a field spec plus an example JSON. Send it to any AI, paste the JSON it returns and hit **Fill** to populate the whole form.
 - **Planet dossiers**: every body has a science page with diameter, mass, surface gravity, orbital period, temperature and atmosphere, each with its data source.
+- **Paged dialog rails**: the planet dossier (行星影像 / 天体信息) and observatory chooser (内置观测站 / 自定义天体) use the same collapsible, paged rail as settings. Only the active page is displayed instead of stacking both pages together, and the fixed-height dialog scrolls its content inside the panel so the scrollbar stays contained like settings. On desktop the four window controls (fullscreen, minimize, maximize, close) follow the topmost open dialog, keep their hover hide/show behaviour above the backdrop, and return to the top bar when it closes.
+- **3D models**: every station has its own textured GLB model, plus generic and white (tintable) models; custom GLB imports are stored locally and belong to the body whose picker they were imported from, so another body's rail no longer offers them (older single-owner imports are adopted automatically). The generic and white tiles now follow the body's type (rock for terrestrial bodies and moons, gas for gas and ice giants, ringed for Saturn; the Sun keeps only its own model), so the picker no longer shows all six at once, and the filtered tiles wrap into a grid instead of hiding in a horizontal scroll. Viewing can switch between 2D and 3D. In 3D, a left mouse drag pans and the middle mouse drag rotates; on touch, dragging the planet pans and two fingers rotate. A 速度 button opens a saved 0–4× animation-speed slider (0 pauses the automatic rotation and any built-in model animation). The directional lighting rotates with the model, so the lit side follows the rotation. Wheel/pinch zooms much closer than before (the camera stops just above the model surface), tinting is available, and a reset button recentres the model. The Milky Way credit at the bottom fades together with the viewing buttons.
+- **Viewing mode**: the 观赏模式 text link sits immediately to the right of 行星档案 in the hero on both phone and desktop, in the same underline-and-arrow form; the top-bar eye button remains only as the exit control while viewing. On the desktop shell, the top edge stays draggable in viewing mode, so the window can still be moved.
+- **Lighting simulation**: a shared switch lights the sun-facing side of a 3D model and leaves the far side dark; turn it off for an evenly lit inspection view. The station 3D viewer also uses a generated environment map for image-based lighting and ACES tone mapping. Two saved presets are available in the 3D model picker: **太阳光** (warm side sunlight with a dark space environment) and **棚拍** (neutral studio softboxes with a brighter frontal fill). The switch is available in the 3D picker, the space preview and the 3D viewing mode bar.
+- **Space preview (M3)**: opens from the viewing mode bar and returns to viewing when closed. It is a full-screen 3D solar-system overview with the Milky Way as its backdrop: left mouse / one-finger drags pan, middle mouse / two fingers rotate, wheel/pinch zooms, and a reset button in the top-right recentres the view. Custom bodies sit in their own separate field outside the solar system, with no orbit around the Sun; the right-hand list labels them as outside and also lists the 18 major solar-system bodies that have no station model (4 dwarf planets and 14 large moons; small moons, asteroids and comets are not counted). Clicking a body in the scene or the list switches the viewing station. While the preview is open, the current station's ambient recording is muted; closing it brings the selected sound back.
 - **List / chart toggle**: the "Next up" panel cross-fades between the daily list and a 7-day temperature curve.
 - **Splash screen**: a ~1 second brand animation on launch, then it fades out.
 - **Real Earth weather**: Open-Meteo (no key), QWeather, Caiyun and OpenWeatherMap, driven by a city search or the current location; the settings button only appears on Earth, and the badge reads **syncing / online / offline · provider**.
@@ -92,7 +98,7 @@ python -m http.server 8123
 - **Bundled example pictures**: 23 public-domain NASA/JPL images available straight from the picker; delete one with × and a **Restore examples** tile appears.
 - **Video cache**: network videos are downloaded once and played locally. The cache travels with the app (next to the exe on desktop, the app's private `files/video-cache` on Android); settings show its size, can open the folder and prune unused files, and deleting a record deletes its cached file.
 - **Sound**: off by default; when enabled a volume slider controls it (element volume on desktop, the system media stream on Android).
-- **Settings panel**: the gear in the top-right corner opens **Weather data / Language / Sponsor / About**; the sponsor page embeds the WeChat and Alipay QR codes.
+- **Settings panel**: the gear in the top-right corner opens **Weather data / Language / Sponsor / About**; the sponsor page embeds the WeChat, Alipay and Xianyu QR codes codes.
 - **Context menu**: cut, copy, paste and select-all in inputs; right-click copies selected text.
 - **UI language**: Simplified Chinese and English switch instantly.
 - **Three temperature units**: °C / °F / K, converted across the whole app.
@@ -138,7 +144,7 @@ When real weather is on, the scene follows it, with a separate palette for day a
 | Haze / dust | Yellow-brown gradient | warm dust veil |
 | Gale | Cyan-grey gradient | green-cyan veil |
 
-Every background is generated from CSS gradients and Canvas / WebGL; no external images are involved.
+Every weather background is generated from CSS gradients and Canvas / WebGL. The only external photographic background is the Milky Way image used by the 3D stage and the space preview; its credit is below.
 
 ## Science sources
 
@@ -147,6 +153,10 @@ Every background is generated from CSS gradients and Canvas / WebGL; no external
 - Titan, Europa, Io and Enceladus use physical parameters published by NASA / JPL
 
 The dossiers are factual; the weather, alerts and timings on the station pages remain fictional entertainment.
+
+## Backdrop credit
+
+The 3D viewing stage and the space preview use **"The Milky Way panorama"** (ESO image id eso0932a) by **ESO/S. Brunier**, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The 4000 × 2000 source was resized to 3200 × 1600 for this app. Source: [ESO](https://www.eso.org/public/images/eso0932a/). The credit text overlays the backdrop and fades with the 2D / 3D / lighting controls.
 
 ## Desktop (Electron)
 
@@ -193,6 +203,8 @@ Notes:
 ├─ css/console.css            # top bar, search, sort, settings, editor, dossier
 ├─ css/portraits.css          # pictures and ambilight
 ├─ css/custom.css             # custom-station tiles
+├─ css/sidenav.css            # shared collapsible side rail / phone top bar
+├─ css/space.css              # M3 space preview and galaxy backdrop UI
 ├─ js/data.js                 # base station data
 ├─ js/bodies.js               # remaining bodies + theme derivation
 ├─ js/science.js              # 15 science dossiers
@@ -203,6 +215,10 @@ Notes:
 ├─ js/sky.js                  # canvas stars, particles and lightning
 ├─ js/scenewgl.js             # GPU sky, sun and clouds
 ├─ js/portraits.js            # pictures, ambilight, video cache
+├─ js/ambience.js             # per-station ambient sound (Web Audio, custom clips in IndexedDB)
+├─ js/lighting.js             # shared 3D lighting-simulation switch
+├─ js/sidenav.js              # shared collapsible section navigation
+├─ js/space.js                # M3 solar-system preview
 ├─ js/washgl.js               # WebGL pass-through shader for the ambilight
 ├─ js/presets.js              # bundled example pictures
 ├─ js/viewport.js             # visual viewport and keyboard handling
@@ -213,7 +229,10 @@ Notes:
 ├─ assets/
 │  ├─ photos/                 # 15 built-in planet photos
 │  ├─ presets/                # 23 removable example pictures
-│  ├─ sponsor/                # WeChat / Alipay QR codes
+│  ├─ audio/                  # built-in NASA / Iowa ambient recordings (see audio/README.txt)
+│  ├─ models3d/               # station and generic 3D models (see models3d/README.txt)
+│  ├─ space/                  # Milky Way 3D backdrop (see space/README.txt)
+│  ├─ sponsor/                # WeChat / Alipay / Xianyu QR codes
 │  └─ icon.png
 ├─ android-build/             # Android WebView shell
 └─ screenshots/
@@ -231,7 +250,7 @@ Open [the Xcode project](ios-build/XenoWeather.xcodeproj), select an iPhone or i
 
 `android-build/` is the Android WebView shell. `MainActivity` owns the window, the status bar, the location bridge, the video cache and loading the web app from `appassets.androidplatform.net`; the web files are shared with the desktop build.
 
-Installable APKs are on the [Releases](https://github.com/gebilaowang66662/XenoWeather/releases) page (versionCode 98 / versionName 1.10.55, minSdk 24 / targetSdk 36).
+Installable APKs are on the [Releases](https://github.com/gebilaowang66662/XenoWeather/releases) page (versionCode 289 / versionName 1.10.235, minSdk 24 / targetSdk 36).
 
 Rebuild without Gradle, using the local Android SDK's `aapt2` / `d8` / `zipalign` / `apksigner`:
 
@@ -245,18 +264,20 @@ Install by copying the APK to the phone and allowing "install unknown apps". Kno
 <details>
 <summary>☕ Support this project</summary>
 
-Sponsoring is completely optional and never unlocks anything.
+**Sponsoring gets you the next version early; older versions are on GitHub.**
 
 <p align="center">
   <img src="assets/sponsor/wechat.png" alt="WeChat tip" width="200" />
   <img src="assets/sponsor/alipay.png" alt="Alipay tip" width="200" />
+  <img src="assets/sponsor/xianyu.png" alt="Xianyu" width="200" />
 </p>
 
-<p align="center">WeChat · Alipay</p>
+<p align="center">WeChat · Alipay · Xianyu</p>
+
+> Xianyu store: come and have a look - <https://m.tb.cn/h.jHyrIWV?tk=xeyv6PpPonN>
 
 </details>
 
 ---
 
 **XENO-7 atmosphere simulator** · all weather is for entertainment only.
-

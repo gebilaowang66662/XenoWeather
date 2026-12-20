@@ -29,16 +29,87 @@
     return phone ? MAX_EDGE_PHONE : MAX_EDGE_DESKTOP;
   }
   const MAX_CUSTOM = 6;
+  // Animated pictures still go through IndexedDB on both platforms.
   const MAX_MEDIA = 80 * 1024 * 1024;
+  // Desktop keeps a reference to the file on disk (xenoDesktop.getFileUrl) or
+  // copies it into media-cache, so a multi-gigabyte video never has to fit in
+  // IndexedDB. Android stores the blob in IndexedDB: measured 147 MB/s and a
+  // 10 GB quota on a real phone, so 1 GB is ~7 s and well inside the budget.
+  const MAX_MEDIA_DESKTOP = 4 * 1024 * 1024 * 1024;
+  const MAX_MEDIA_MOBILE_VIDEO = 1024 * 1024 * 1024;
+  // Above this the import is slow enough to need a progress message.
+  const IMPORT_NOTICE_BYTES = 200 * 1024 * 1024;
+
+  function desktopFileRefs() {
+    return Boolean(
+      window.xenoDesktop && typeof window.xenoDesktop.getFileUrl === 'function'
+    );
+  }
+
+  function mediaLimit(kind) {
+    if (kind === 'video') {
+      return desktopFileRefs() ? MAX_MEDIA_DESKTOP : MAX_MEDIA_MOBILE_VIDEO;
+    }
+    return MAX_MEDIA;
+  }
+
+  // The IndexedDB fallback is the NORMAL path on Android and a last resort on
+  // desktop, so the ceiling differs.
+  // Import progress: IndexedDB gives no progress events, so show a timed notice
+  // instead of letting a multi-gigabyte copy look like a hang.
+  let importStatusTimer = 0;
+  let importStatusStarted = 0;
+
+  function importStatusText(bytes) {
+    const seconds = Math.max(
+      0,
+      Math.round((Date.now() - importStatusStarted) / 1000)
+    );
+    const size = formatBytes(bytes);
+    const base =
+      t('portrait.importing', '正在导入，请稍候…') || '正在导入，请稍候…';
+    return `${base} ${size} · ${seconds}s`;
+  }
+
+  function showImportStatus(bytes) {
+    let el = document.getElementById('media-import-status');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'media-import-status';
+      el.className = 'media-import-status';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    importStatusStarted = Date.now();
+    el.hidden = false;
+    el.textContent = importStatusText(bytes);
+    window.clearInterval(importStatusTimer);
+    importStatusTimer = window.setInterval(() => {
+      const node = document.getElementById('media-import-status');
+      if (!node || node.hidden) return;
+      node.textContent = importStatusText(bytes);
+    }, 400);
+  }
+
+  function hideImportStatus() {
+    window.clearInterval(importStatusTimer);
+    importStatusTimer = 0;
+    const el = document.getElementById('media-import-status');
+    if (el) el.hidden = true;
+  }
+  function indexedDbLimit() {
+    return desktopFileRefs() ? MAX_MEDIA : MAX_MEDIA_MOBILE_VIDEO;
+  }
   const AMB_DEFAULTS = {
     enabled: true,
-    blur: 30,
-    edge: 12,
-    spread: 17,
+    blur: 51,
+    edge: 0.3,
+    spread: 217,
     // Ported from the plugin: where the outer fade starts (%), how sharp that
     // fade is, and the debanding noise strength (%).
-    fade: 15,
-    curve: 35,
+    fade: -50,
+    curve: 100,
     noise: 0,
     brightness: 100,
     saturation: 100,
@@ -48,6 +119,13 @@
     barsY: 0,
     barsX: 0,
     barsManual: false,
+    // Quality (plugin: quality section). fps drives the live video refresh,
+    // res scales the composition / GPU canvas.
+    fps: 24,
+    // Picture edge feather (%) and the readability shade strength (%).
+    feather: 2,
+    scrim: 44,
+    res: 85,
     // Per-side switches (plugin: directionTop/Right/Bottom/LeftEnabled).
     dirTop: true,
     dirRight: true,
@@ -57,62 +135,13 @@
     // picture). Our planet photos have black space around the disc, so scaling
     // the frame puts black in the halo; the colour field is the default until
     // the picture is cropped to its content box.
-    source: 'field',
+    source: 'frame',
     // Render the ambilight on a single WebGL canvas instead of a DOM stack.
     gpu: true
   };
 
   // Values tuned on each side, shipped as the starting point. Stored settings
   // still win; these only apply before the first edit or after a reset.
-  const AMB_TUNED_DESKTOP = {
-    enabled: true,
-    blur: 18,
-    edge: 1,
-    spread: 68,
-    fade: -50,
-    curve: 61,
-    noise: 0,
-    brightness: 100,
-    saturation: 100,
-    debars: true,
-    barsY: 0,
-    barsX: 0,
-    barsManual: false,
-    dirTop: true,
-    dirRight: true,
-    dirBottom: true,
-    dirLeft: true,
-    source: 'frame',
-    gpu: true
-  };
-  const AMB_TUNED_PHONE = {
-    enabled: true,
-    blur: 50,
-    edge: 6.1,
-    spread: 284,
-    fade: -50,
-    curve: 52,
-    noise: 0,
-    brightness: 106,
-    saturation: 100,
-    debars: false,
-    barsY: 0,
-    barsX: 0,
-    barsManual: false,
-    dirTop: true,
-    dirRight: true,
-    dirBottom: true,
-    dirLeft: true,
-    source: 'frame',
-    gpu: true
-  };
-  function ambTunedDefaults() {
-    const phone =
-      window.matchMedia && window.matchMedia('(max-width: 700px)').matches;
-    return phone ? AMB_TUNED_PHONE : AMB_TUNED_DESKTOP;
-  }
-  Object.assign(AMB_DEFAULTS, ambTunedDefaults());
-
   let mediaDbPromise = null;
   // The ambilight layer stack is rebuilt on demand while a slider is dragged.
   let washRebuilder = null;
@@ -358,12 +387,24 @@
     return window.XenoI18n && window.XenoI18n.get() === 'en';
   }
 
-  function t(key, fallback) {
+  // Slider readout: fps is a rate, everything else is a percentage. Shared by
+  // the first render and the input handler.
+  function ambOutputText(key, value) {
+    return key === 'fps' ? `${value} fps` : `${value}%`;
+  }
+
+  // Third form: t(key, vars) or t(key, fallback, vars). Placeholders such as
+  // {size} used to be left literal because the vars object was treated as the
+  // fallback string.
+  function t(key, fallback, vars) {
+    const values =
+      vars || (fallback && typeof fallback === 'object' ? fallback : null);
+    const text = typeof fallback === 'string' ? fallback : '';
     if (window.XenoI18n && window.XenoI18n.t) {
-      const value = window.XenoI18n.t(key);
+      const value = window.XenoI18n.t(key, values || undefined);
       if (value && value !== key) return value;
     }
-    return fallback;
+    return text;
   }
 
   /* ---------- storage ---------- */
@@ -657,13 +698,47 @@
     const percent = Math.round(soundVolume() * 100);
     return (
       `<label class="portrait-sound">` +
-      `<span>${language ? 'Sound' : '声音'}</span>` +
+      `<span>${language ? 'Video sound' : '视频声音'}</span>` +
       `<input type="checkbox" data-sound${soundEnabled() ? ' checked' : ''}>` +
       `<i></i></label>` +
       `<label class="portrait-volume">` +
       `<input type="range" data-sound-volume min="0" max="100" step="1" value="${percent}">` +
       `<output data-sound-output>${percent}%</output>` +
       `</label>`
+    );
+  }
+
+  function autoSwitchHtml() {
+    const seconds =
+      window.XenoViewing && typeof window.XenoViewing.rotateSeconds === 'function'
+        ? window.XenoViewing.rotateSeconds()
+        : 60;
+    const on = seconds > 0;
+    const current = on ? seconds : 60;
+    const presets = [15, 30, 60, 120]
+      .map(
+        (value) =>
+          `<button type="button" class="auto-chip${on && value === current ? ' is-active' : ''}" data-auto-preset="${value}"${on ? '' : ' disabled'}>${t(
+            'viewing.autoPreset',
+            '{n} 秒',
+            { n: value }
+          )}</button>`
+      )
+      .join('');
+    return (
+      `<div class="auto-switch" data-auto-switch-block>` +
+      `<label class="mini-switch">` +
+      `<span class="mini-switch__copy"><strong>${t('viewing.autoTitle', '自动切换')}</strong>` +
+      `<small>${t('viewing.autoHint', '观赏模式下自动切到下一个观测站')}</small></span>` +
+      `<input type="checkbox" class="switch-input" data-auto-switch${on ? ' checked' : ''}>` +
+      `<span class="switch-track" aria-hidden="true"><i></i></span></label>` +
+      `<div class="auto-switch__row">` +
+      `<label class="auto-switch__field">` +
+      `<span class="auto-switch__label">${t('viewing.autoInterval', '自动切换时间')}</span>` +
+      `<span class="auto-switch__value"><input type="number" data-auto-seconds min="5" max="600" step="5" inputmode="numeric" value="${current}"${on ? '' : ' disabled'}>` +
+      `<em>${t('viewing.autoSeconds', '秒')}</em></span></label>` +
+      `<div class="auto-switch__presets">${presets}</div>` +
+      `</div></div>`
     );
   }
 
@@ -686,12 +761,18 @@
     // Ranges mirror the plugin's sliders (settings-config.js): spread 0-400,
     // spreadFadeStart -50..100, spreadFadeCurve 1..100, edge in percent.
     merged.blur = clamp(merged.blur, 0, 100, AMB_DEFAULTS.blur);
-    merged.edge = clamp(merged.edge, 1, 40, AMB_DEFAULTS.edge);
+    // The sliders run 0.3..60, so the clamp has to match: clamping to 1..40 left
+    // the bottom of the range dead and silently capped the top.
+    merged.edge = clamp(merged.edge, 0.3, 60, AMB_DEFAULTS.edge);
     merged.spread = clamp(merged.spread, 0, 400, AMB_DEFAULTS.spread);
     merged.fade = clamp(merged.fade, -50, 100, AMB_DEFAULTS.fade);
     merged.curve = clamp(merged.curve, 1, 100, AMB_DEFAULTS.curve);
     merged.brightness = clamp(merged.brightness, 20, 160, AMB_DEFAULTS.brightness);
     merged.saturation = clamp(merged.saturation, 0, 200, AMB_DEFAULTS.saturation);
+    merged.fps = clamp(merged.fps, 4, 60, AMB_DEFAULTS.fps);
+    merged.res = clamp(merged.res, 50, 150, AMB_DEFAULTS.res);
+    merged.feather = clamp(merged.feather, 0, 20, AMB_DEFAULTS.feather);
+    merged.scrim = clamp(merged.scrim, 0, 150, AMB_DEFAULTS.scrim);
     merged.source = merged.source === 'field' ? 'field' : 'frame';
     return merged;
   }
@@ -720,15 +801,17 @@
     // While dragging, quantise so the full-screen blur is re-rasterised a few
     // times per gesture instead of on every frame (mobile GPU killer).
     if (fast) blur = Math.round(blur / 8) * 8;
-    // A video's backdrop comes from a 96px still that is already smooth, so a
-    // full-strength blur is wasted work (and used to jump when leaving a video).
-    if (options && options.video) blur = Math.min(blur, 12);
+    // A video's backdrop comes from a small still that is already smooth, so the
+    // top of the range used to be clipped here. Keep a generous ceiling instead
+    // of 12 px so the slider still does something on video.
     const shouldWriteBlur = !fast || blur !== lastBlurWritten;
     lastBlurWritten = blur;
     const spread = Math.max(0, Number(settings.spread));
     if (shouldWriteBlur) {
       root.style.setProperty('--amb-blur', `${Math.max(0, blur)}px`);
     }
+    root.style.setProperty('--photo-feather', `${Math.max(0, Number(settings.feather))}%`);
+    root.style.setProperty('--scrim-gain', String(Math.max(0, Number(settings.scrim)) / 100));
     root.style.setProperty(
       '--amb-saturation',
       String(Math.max(0, Number(settings.saturation)) / 100)
@@ -1317,6 +1400,49 @@
     const id = `c-${Date.now().toString(36)}`;
     const mediaKey = `m-${Date.now().toString(36)}`;
     try {
+      // Desktop: copy (or hard-link) the video into media-cache so the record
+      // survives moving or deleting the original file, and so a portable folder
+      // carries its videos. Falls through to the path reference if the bridge
+      // cannot do it.
+      if (
+        kind === 'video' &&
+        window.xenoDesktop &&
+        typeof window.xenoDesktop.importVideo === 'function' &&
+        file.size > 20 * 1024 * 1024
+      ) {
+        const importing = file.size > IMPORT_NOTICE_BYTES;
+        if (importing) showImportStatus(file.size);
+        let imported = null;
+        try {
+          imported = await window.xenoDesktop.importVideo(file);
+        } finally {
+          if (importing) hideImportStatus();
+        }
+        if (imported && imported.ok && imported.url) {
+          const record = {
+            id,
+            mediaKey: '',
+            src: imported.url,
+            type: 'video',
+            animated: false,
+            accent: '#7d8590',
+            label: `自选视频 ${index}`,
+            labelEn: `Custom video ${index}`,
+            planet: locationId || '',
+            fileName: file.name.slice(0, 60),
+            credit: '',
+            createdAt: Date.now()
+          };
+          if (!persistCustoms(customs().concat(record))) {
+            throw new Error(
+              t('portrait.storageFull', '本地存储已满，请删除旧的图片')
+            );
+          }
+          if (locationId) select(locationId, record.id);
+          emit();
+          return record;
+        }
+      }
       // Desktop file:// renderer cannot play File/Blob videos, but it can play
       // the real file path. Android has no such path, so it keeps the blob.
       if (
@@ -1350,7 +1476,21 @@
           return record;
         }
       }
-      await putMediaBlob(mediaKey, file);
+      // Reaching here means the file is copied into IndexedDB.
+      if (file.size > indexedDbLimit()) {
+        throw new Error(
+          desktopFileRefs()
+            ? t('portrait.videoTooLarge', '视频/动态图太大（上限 80MB）')
+            : t('portrait.videoTooLarge1G', '视频太大（上限 1GB）')
+        );
+      }
+      const big = file.size > IMPORT_NOTICE_BYTES;
+      if (big) showImportStatus(file.size);
+      try {
+        await putMediaBlob(mediaKey, file);
+      } finally {
+        if (big) hideImportStatus();
+      }
       // Android plays straight from an object URL; Electron needs the data URL
       // because its file:// renderer refuses blob: as a media source.
       const url = useObjectUrl()
@@ -1736,9 +1876,15 @@
       );
     }
     if (isVideo || isAnimatedImage) {
-      if (file.size > MAX_MEDIA) {
+      const limit = mediaLimit(isVideo ? 'video' : 'image');
+      if (file.size > limit) {
+        const big = limit >= MAX_MEDIA_DESKTOP;
         return Promise.reject(
-          new Error(t('portrait.videoTooLarge', '视频/动态图太大（上限 80MB）'))
+          new Error(
+            big
+              ? t('portrait.videoTooLargeDesktop', '视频太大（上限 4GB）')
+              : t('portrait.videoTooLarge', '视频/动态图太大（上限 80MB）')
+          )
         );
       }
       return storeMediaCustom(
@@ -1774,6 +1920,17 @@
         createdAt: Date.now()
       };
       return putMediaBlob(mediaKey, prepared.blob).then(() => {
+        // Warm the URL before selecting: reading the blob back from IndexedDB is
+        // async, so the first render used to find no source and the picture only
+        // appeared after the next repaint (a tap anywhere). Videos never had the
+        // problem because their URL is created synchronously.
+        try {
+          if (!mediaUrls.has(mediaKey)) {
+            mediaUrls.set(mediaKey, URL.createObjectURL(prepared.blob));
+          }
+        } catch (error) {
+          /* fall back to the async read */
+        }
         const next = customs().concat(record);
         if (!persistCustoms(next)) {
           deleteMediaBlob(mediaKey);
@@ -1880,9 +2037,56 @@
     return Promise.resolve(null);
   }
 
+  // Android cannot open the app's cache directory in a file manager, so print
+  // the path under the cache line instead of doing nothing.
+  function showCachePath(dir) {
+    let note = document.getElementById('cache-path-note');
+    if (!note) {
+      const usage = document.getElementById('cache-usage');
+      if (!usage || !usage.parentElement) return;
+      note = document.createElement('p');
+      note.id = 'cache-path-note';
+      note.className = 'custom-export-note';
+      usage.parentElement.insertBefore(note, usage.nextSibling);
+    }
+    const text = dir
+      ? dir
+      : t('settings.cacheAndroidPath', '文件在应用私有目录 Android/data/com.xenoweather.app/files/media-cache');
+    note.textContent = text;
+    note.hidden = !text;
+    // Clear the line when the settings window closes: it is a transient hint.
+    const dialog = document.getElementById('settings-dialog');
+    if (dialog && !dialog.dataset.cacheNoteBound) {
+      dialog.dataset.cacheNoteBound = '1';
+      dialog.addEventListener('close', () => {
+        const el = document.getElementById('cache-path-note');
+        if (el) {
+          el.textContent = '';
+          el.hidden = true;
+        }
+      });
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text);
+      }
+    } catch (error) {
+      /* clipboard unavailable */
+    }
+  }
+
   function openCacheFolder() {
     if (window.xenoDesktop && typeof window.xenoDesktop.openCacheFolder === 'function') {
       return Promise.resolve(window.xenoDesktop.openCacheFolder()).catch(() => null);
+    }
+    // Android: ask the native side to open the app's cache directory.
+    if (window.xenoAndroid && typeof window.xenoAndroid.openCacheFolder === 'function') {
+      try {
+        const ok = window.xenoAndroid.openCacheFolder();
+        return Promise.resolve({ ok: Boolean(ok) });
+      } catch (error) {
+        return Promise.resolve({ error: String(error && error.message) });
+      }
     }
     // Android: the folder is inside the app sandbox, so show where it is
     // instead of pretending a file manager can open it.
@@ -1916,14 +2120,18 @@
     if (!out) return;
     cacheUsage().then((info) => {
       if (!info) {
-        out.textContent = '这个平台不支持统计缓存。';
+        out.textContent =
+          t('settings.cacheUnsupported', '这个平台不支持统计缓存。');
         return;
       }
       const count = Number(info.count) || 0;
       const bytes = Number(info.bytes) || 0;
       out.textContent = count
-        ? `视频缓存 ${formatBytes(bytes)}（${count} 个文件）`
-        : '视频缓存为空。';
+        ? t('settings.cacheVideo', {
+            size: formatBytes(bytes),
+            count: count
+          }) || `视频缓存 ${formatBytes(bytes)}（${count} 个文件）`
+        : t('settings.cacheVideoEmpty', '视频缓存为空。');
     });
   }
 
@@ -1966,7 +2174,7 @@
       if (!persistCustoms(next)) return;
       emit();
       if (window.XenoApp && window.XenoApp.showToast) {
-        window.XenoApp.showToast('缓存路径已更新');
+        window.XenoApp.showToast(t('settings.cachePathUpdated', '缓存路径已更新'));
       }
     });
   }
@@ -2067,8 +2275,10 @@
     const portraitId = node.root.dataset.portraitId || '';
     const detected = videoBars.get(portraitId);
     // Bars are a video-only feature: a still picture is shown whole, whatever
-    // the bar sliders say.
-    const isVideoPortrait = node.root.classList.contains('is-video');
+    // the bar sliders say. Decide from the media element that is on screen: the
+    // .is-video class still describes the previous station while a switch is in
+    // flight, which used to clip the next planet's picture with the video crop.
+    const isVideoPortrait = media === node.video;
     let bars = null;
     if (isVideoPortrait && settings.debars !== false) {
       bars = manualBarsActive(settings)
@@ -2121,7 +2331,9 @@
   // redraw is cheap enough that dragging keeps full resolution (a mid-drag
   // resolution drop was visible as a softness pop).
   function washScale() {
-    return Math.min(Number(window.devicePixelRatio) || 1, 2);
+    const base = Math.min(Number(window.devicePixelRatio) || 1, 2);
+    const res = Number(ambSettings().res) || 100;
+    return Math.max(0.35, base * (res / 100));
   }
 
   // Ambilight is composed offline, exactly like the plugin does it: a 2D canvas
@@ -2493,15 +2705,21 @@
       return null;
     }
     const opts = options || {};
-    const viewW = Math.max(1, node.root.clientWidth);
-    const viewH = Math.max(1, node.root.clientHeight);
+    const viewW = Math.max(1, Math.round(opts.viewW || node.root.clientWidth));
+    const viewH = Math.max(1, Math.round(opts.viewH || node.root.clientHeight));
     const phone =
       window.matchMedia && window.matchMedia('(max-width: 700px)').matches;
     // The plugin keeps one full-size projector per layer. A viewport-sized
     // canvas with a generous cap keeps the gradients sharp at a sane cost.
     // The phone budget is tighter because every recompose happens while a
     // slider is being dragged.
-    const maxSide = phone ? 420 : 1100;
+    const resScale = Math.max(0.5, Math.min(1.5, (Number(settings.res) || 100) / 100));
+    // Live frames (video, animated pictures) are recomposed many times a second,
+    // so they get a much smaller canvas: a glow this soft cannot show the
+    // difference, and a 420 px stack cost ~130 ms per frame on a phone.
+    const liveFrame = Boolean(opts.video) || source.tagName === 'VIDEO';
+    const baseSide = phone ? (liveFrame ? 200 : 420) : liveFrame ? 460 : 1100;
+    const maxSide = baseSide * resScale;
     const scale = Math.min(1, maxSide / Math.max(viewW, viewH));
     const width = Math.max(2, Math.round(viewW * scale));
     const height = Math.max(2, Math.round(viewH * scale));
@@ -2583,11 +2801,16 @@
     const spread = Math.max(0, Number(settings.spread));
     const edge = Math.max(0.3, Number(settings.edge) || 12);
     // Plugin (ambientlight.js:1556): levels = round(spread / edge) + innerStrength + 1
-    const hardCap = phone ? 64 : 240;
+    // Drawing spread/edge layers literally means 240 full-size drawImage calls at
+    // spread 400 / edge 1, which took multiple seconds and made the sliders feel
+    // dead (the frame only updated after the drag finished). The stack is capped
+    // and the per-layer step is stretched so the halo still reaches the same
+    // distance with far fewer layers.
+    const hardCap = liveFrame ? (phone ? 12 : 20) : phone ? 24 : 48;
     // Live video re-composes every 80 ms, so the budget adapts to the last
     // measured cost instead of always paying for the full stack.
     const cap = Math.max(
-      16,
+      12,
       Math.min(hardCap, Math.round(node.washLayerBudget || hardCap))
     );
     const wanted = Math.round(spread / edge) + 3;
@@ -2596,7 +2819,12 @@
     // Plugin: scaleStep = edge / 100 (ambientlight.js:2541). No stretching: the
     // layer spacing has to match the plugin or blur 0 looks like a stack of
     // faint copies instead of a clean spread.
-    const step = Math.max(0, Number(settings.edge) || 0) / 100;
+    const baseStep = Math.max(0, Number(settings.edge) || 0) / 100;
+    // Keep the total reach identical when the cap kicks in.
+    const step =
+      wanted > levels && levels > 2
+        ? baseStep * ((wanted - 2) / (levels - 2))
+        : baseStep;
     // Plugin ratios (ambientlight.js:2516-2529): X and Y scale by different
     // amounts, which is what keeps the halo proportional on non-square pictures.
     let ratio;
@@ -2725,10 +2953,11 @@
     );
     stackCtx.globalAlpha = 1;
     stackCtx.globalCompositeOperation = 'destination-in';
+    let maskError = '';
     try {
       stackCtx.drawImage(mask.canvas, mask.offsetX, mask.offsetY);
     } catch (error) {
-      /* mask not ready */
+      maskError = String((error && error.message) || error);
     }
     stackCtx.globalCompositeOperation = 'source-over';
 
@@ -2758,10 +2987,13 @@
     // Keep the stack inside the frame budget: too slow -> fewer layers next time
     // (the step compensation keeps the same reach), cheap -> spend it again.
     const spent = performance.now() - startedAt;
+    // Remembered so the next station can skip the low-res preview when the
+    // composition is already cached and would appear immediately anyway.
+    node.washComposeMs = spent;
     const budget = node.washLayerBudget || hardCap;
     node.washLayerBudget =
       spent > 16
-        ? Math.max(16, Math.round(Math.min(budget, levels) * 0.7))
+        ? Math.max(24, Math.round(Math.min(budget, levels) * 0.7))
         : spent < 6 && budget < hardCap
           ? Math.min(hardCap, budget + 6)
           : budget;
@@ -2769,6 +3001,7 @@
     // Diagnostics for the ambilight panel: a recompose should change these.
     try {
       if (window.localStorage.getItem('xeno.debug') === '1') {
+        window.__washComposeCount = (window.__washComposeCount || 0) + 1;
         window.__lastCompose = {
           spread,
           edge,
@@ -2781,8 +3014,41 @@
           reachY: Math.round(reachY),
           width,
           height,
-          source: settings.source || 'frame'
+          source: settings.source || 'frame',
+          maskError,
+          maskOffset: [mask.offsetX, mask.offsetY],
+          maskSize: [mask.canvas.width, mask.canvas.height]
         };
+        // Signature of the finished canvas: proves a slider reached the pixels
+        // even when the compositor cannot be screenshotted (headless runs).
+        try {
+          const probe = canvas.getContext('2d');
+          const data = probe.getImageData(0, 0, canvas.width, canvas.height).data;
+          let sumA = 0;
+          let sumC = 0;
+          let n = 0;
+          for (let i = 0; i < data.length; i += 4 * 61) {
+            sumA += data[i + 3];
+            sumC += data[i] + data[i + 1] + data[i + 2];
+            n += 1;
+          }
+          window.__lastCompose.meanAlpha = +(sumA / n).toFixed(2);
+          window.__lastCompose.meanColor = +(sumC / n / 3).toFixed(2);
+          // Gradient energy: drops as blur grows, so the slider can be measured.
+          let sharp = 0;
+          let sn = 0;
+          for (let y = 0; y < canvas.height; y += 11) {
+            for (let x = 0; x + 8 < canvas.width; x += 11) {
+              const i0 = (y * canvas.width + x) * 4;
+              const i1 = (y * canvas.width + x + 8) * 4;
+              sharp += Math.abs(data[i0] - data[i1]) + Math.abs(data[i0 + 1] - data[i1 + 1]);
+              sn += 1;
+            }
+          }
+          window.__lastCompose.sharpness = +(sharp / Math.max(1, sn)).toFixed(2);
+        } catch (error) {
+          window.__lastCompose.meanError = String((error && error.message) || error);
+        }
       }
     } catch (error) {
       /* storage can be unavailable */
@@ -3007,7 +3273,13 @@
   let washBlurScratchCanvas = null;
 
   function blurThrough(dstCtx, width, height, radius, alpha, drawSmall) {
-    const factor = Math.max(1, Math.min(14, radius / 2.2));
+    // The downscale factor used to be capped at 14, so every radius past ~31 px
+    // produced the same picture and the Blur slider looked dead at the top end.
+    // The only real limit is keeping the scratch canvas at least a few pixels.
+    const wanted = Math.max(1, radius / 2.2);
+    const minSide = 6;
+    const maxFactor = Math.max(1, Math.min(width, height) / minSide);
+    const factor = Math.max(1, Math.min(wanted, maxFactor));
     const smallW = Math.max(2, Math.round(width / factor));
     const smallH = Math.max(2, Math.round(height / factor));
     washBlurScratchCanvas = scratchCanvas(
@@ -3046,16 +3318,198 @@
   // needs a GPU read-back and hitches, while drawing it small costs ~1ms.
   let videoWashTimer = 0;
   let videoWashScratch = null;
+  let videoWashCancelFrame = null;
 
   function stopVideoWash() {
+    if (typeof videoWashCancelFrame === 'function') {
+      try {
+        videoWashCancelFrame();
+      } catch (error) {
+        /* already gone */
+      }
+    }
     if (videoWashTimer) {
       window.clearInterval(videoWashTimer);
       videoWashTimer = 0;
     }
     videoWashScratch = null;
+    // The decoders are deliberately NOT stopped here: the ticker is restarted on
+    // every settings change, and dropping the decoder made the animation replay
+    // from its first frame, out of step with the picture. They are released when
+    // the portrait changes instead (see applyWash).
   }
 
-  function startLiveWash(node, renderer, source, isVideo) {
+  // Refresh interval for the live video glow, from the quality setting.
+  function washIntervalMs() {
+    const fps = Math.max(4, Math.min(60, Number(ambSettings().fps) || 15));
+    // 60 fps needs a 16 ms floor; the old 33 ms floor capped everything at 30.
+    return Math.max(16, Math.round(1000 / fps));
+  }
+
+  /* ---------- animated pictures: own frame decoder ----------
+     drawImage() of an animated <img> always yields the first frame here, so the
+     ambilight of a GIF never moved. ImageDecoder (WebCodecs) gives us the real
+     frames; we paint them into a small canvas at the file's own timing and let
+     the wash sample that canvas instead. */
+  const animatedEntries = new Map();
+  // When a picture's src is assigned, the browser starts animating right away.
+  // Recording that moment lets the decoder start on the same phase instead of
+  // drifting a second behind on a slow device.
+  const animatedAnchors = new Map();
+
+  function animatedAnchorFor(url) {
+    const at = animatedAnchors.get(animatedEntryKey(url));
+    return typeof at === 'number' ? at : 0;
+  }
+
+  function animatedEntryKey(url) {
+    return String(url || '').slice(-96);
+  }
+
+  function stopAnimatedEntry(key) {
+    const entry = animatedEntries.get(key);
+    if (!entry) return;
+    window.clearTimeout(entry.timer);
+    if (entry.decoder) {
+      try {
+        entry.decoder.close();
+      } catch (error) {
+        /* already closed */
+      }
+    }
+    animatedEntries.delete(key);
+  }
+
+  function stopAllAnimatedEntries() {
+    Array.from(animatedEntries.keys()).forEach(stopAnimatedEntry);
+  }
+
+  async function readAnimatedBytes(portrait, url) {
+    // A custom GIF lives in IndexedDB as a blob; fetching its blob: URL from a
+    // file:// page is blocked, so read the stored bytes directly.
+    const mediaKey = portrait && portrait.mediaKey;
+    if (mediaKey && typeof getMediaBlob === 'function') {
+      try {
+        const blob = await getMediaBlob(mediaKey);
+        if (blob) return new Uint8Array(await blob.arrayBuffer());
+      } catch (error) {
+        /* fall through to the URL */
+      }
+    }
+    const response = await fetch(url);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  async function openAnimatedEntry(url, onReady, portrait, onFrame, anchorAt) {
+    if (!window.ImageDecoder || !url) {
+      return null;
+    }
+    const key = animatedEntryKey(url);
+    const existing = animatedEntries.get(key);
+    if (existing) {
+      if (!existing.ok) return null;
+      // The ticker was recreated (a settings change, or the resume after a
+      // scroll), so it owns a fresh paint callback: adopt it instead of replaying
+      // the animation from the first frame.
+      existing.onFrame = onFrame;
+      if (typeof onReady === 'function') onReady(existing);
+      return existing;
+    }
+    const entry = { ok: false, canvas: null, timer: 0, decoder: null, onFrame };
+    animatedEntries.set(key, entry);
+    try {
+      const bytes = await readAnimatedBytes(portrait, url);
+      const type = (portrait && /webp$/i.test(portrait.fileName || ''))
+        ? 'image/webp'
+        : 'image/gif';
+      const decoder = new window.ImageDecoder({ data: bytes, type });
+      // tracks.ready has to resolve before selectedTrack/frameCount exist.
+      if (decoder.tracks && decoder.tracks.ready) await decoder.tracks.ready;
+      await decoder.completed;
+      const track = decoder.tracks && decoder.tracks.selectedTrack;
+      const count = track && track.frameCount ? track.frameCount : 0;
+      if (count < 2) {
+        decoder.close();
+        return null;
+      }
+      const first = await decoder.decode({ frameIndex: 0 });
+      const frame = first.image;
+      const width = frame.displayWidth || frame.codedWidth;
+      const height = frame.displayHeight || frame.codedHeight;
+      if (!width || !height) {
+        frame.close();
+        decoder.close();
+        return null;
+      }
+      const target = 160;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(8, Math.round((target * width) / Math.max(width, height)));
+      canvas.height = Math.max(8, Math.round((canvas.width * height) / width));
+      const context = canvas.getContext('2d');
+      context.imageSmoothingEnabled = true;
+      context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+      const firstDelay = frame.duration ? frame.duration / 1000 : 100;
+      frame.close();
+      entry.decoder = decoder;
+      entry.canvas = canvas;
+      entry.ok = true;
+      // Debug handle: lets tooling compare the decoded frame with the glow.
+      try {
+        if (window.localStorage.getItem('xeno.debug') === '1') window.__animEntry = entry;
+      } catch (error) {
+        /* storage unavailable */
+      }
+      entry.frames = 0;
+      // The schedule is derived from a wall clock, not from a chain of timeouts:
+      // each decode costs time, and adding that to every wait let the glow fall
+      // further and further behind the picture.
+      // Start on the picture's own clock when we know it (never in the future).
+      const now = performance.now();
+      const startAt =
+        typeof anchorAt === 'number' && anchorAt > 0 && anchorAt < now
+          ? anchorAt
+          : now;
+      let elapsed = firstDelay;
+      let drawn = 0;
+      const step = async () => {
+        if (!animatedEntries.has(key) || !entry.ok) return;
+        let delay = firstDelay;
+        // Which frame should be on screen right now? Skip ahead if late.
+        let behind = Math.floor((performance.now() - startAt) / Math.max(40, firstDelay));
+        let frameIndex = (drawn + 1) % count;
+        if (behind > drawn + 1) frameIndex = behind % count;
+        drawn = frameIndex;
+        try {
+          const result = await decoder.decode({
+            frameIndex,
+            completeFramesOnly: true
+          });
+          const image = result.image;
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          entry.frames += 1;
+          // Paint the glow as soon as the picture changed, otherwise the glow
+          // trails the animation by a whole frame interval or more.
+          if (typeof entry.onFrame === 'function') entry.onFrame();
+          if (image.duration) delay = image.duration / 1000;
+          image.close();
+        } catch (error) {
+          /* a corrupt frame must not kill the loop */
+        }
+        elapsed += delay;
+        const due = startAt + elapsed;
+        const wait = Math.max(30, Math.min(1200, due - performance.now()));
+        entry.timer = window.setTimeout(step, wait);
+      };
+      entry.timer = window.setTimeout(step, Math.max(40, Math.min(1200, firstDelay)));
+      if (typeof onReady === 'function') onReady(entry);
+      return entry;
+    } catch (error) {
+      stopAnimatedEntry(key);
+      return null;
+    }
+  }
+
+  function startLiveWash(node, renderer, source, isVideo, portrait) {
     stopVideoWash();
     if (!renderer || !source) return;
     const scratch = document.createElement('canvas');
@@ -3065,6 +3519,90 @@
     videoWashScratch = scratch;
     const washSettings = ambSettings();
 
+    const animated = !isVideo && source.tagName === 'IMG';
+    // Animated pictures are drawn from our own decoded frame canvas once it is
+    // ready; until then the element itself is the source.
+    let liveSource = source;
+    let lastPaintAt = 0;
+    // Repaint now, but never more often than the frame budget allows.
+    const paintNow = () => {
+      if (!videoWashScratch || document.hidden) return;
+      if (washScrollPaused) return;
+      const now = Date.now();
+      const fps = Math.max(4, Math.min(60, Number(ambSettings().fps) || 8));
+      // Respect both the requested rate and the measured cost of a compose:
+      // asking for 20 fps while a compose takes 60 ms would only queue work.
+      const budget = Math.max(16, Math.round(1000 / fps) - 10);
+      const cost = Number(node.washComposeMs) || 0;
+      // Never faster than the requested rate, never slower than a compose takes.
+      const minGap = Math.max(16, Math.max(budget, Math.round(cost * 1.1)));
+      if (now - lastPaintAt < minGap) return;
+      lastPaintAt = now;
+      const next = paint();
+      if (!next) return;
+      const target = washRenderers.get(node);
+      if (node.washFadePending) {
+        // First real frame after a switch: dissolve the previous glow out
+        // instead of replacing it in one frame.
+        node.washFadePending = false;
+        const fadeOut = crossFadeWash(node);
+        if (fadeOut) {
+          target.setSettings(ambSettings());
+          target.useVideo(next);
+          target.render();
+          fadeOut();
+          return;
+        }
+      }
+      if (!target) return;
+      target.setSettings(ambSettings());
+      target.useVideo(next);
+      target.render();
+      restoreWashSurface(node);
+    };
+    // A video exposes its decoded frames; composing on those (rather than on a
+    // 125 ms timer) is what removes the half-beat lag between picture and glow.
+    let videoFrameHandle = 0;
+    let videoFrameAlive = true;
+    if (isVideo && typeof source.requestVideoFrameCallback === 'function') {
+      const onVideoFrame = () => {
+        if (!videoFrameAlive) return;
+        paintNow();
+        if (videoFrameAlive) {
+          videoFrameHandle = source.requestVideoFrameCallback(onVideoFrame);
+        }
+      };
+      try {
+        videoFrameHandle = source.requestVideoFrameCallback(onVideoFrame);
+      } catch (error) {
+        videoFrameHandle = 0;
+      }
+    }
+    videoWashCancelFrame = () => {
+      videoFrameAlive = false;
+      if (videoFrameHandle && source.cancelVideoFrameCallback) {
+        try {
+          source.cancelVideoFrameCallback(videoFrameHandle);
+        } catch (error) {
+          /* already gone */
+        }
+      }
+      videoFrameHandle = 0;
+    };
+    if (animated) {
+      const url = source.currentSrc || source.src || '';
+      openAnimatedEntry(
+        url,
+        (entry) => {
+          liveSource = entry.canvas;
+        },
+        portrait,
+        paintNow,
+        animatedAnchorFor(url)
+      ).catch(() => {
+        /* fall back to the element */
+      });
+    }
     const paint = () => {
       const width = isVideo ? source.videoWidth : source.naturalWidth;
       const height = isVideo ? source.videoHeight : source.naturalHeight;
@@ -3074,23 +3612,33 @@
       if (scratch.height !== tall) scratch.height = tall;
       context.filter = 'none';
       try {
-        context.drawImage(source, 0, 0, target, tall);
+        context.drawImage(liveSource, 0, 0, target, tall);
       } catch (error) {
-        return null;
+        try {
+          context.drawImage(source, 0, 0, target, tall);
+        } catch (error2) {
+          return null;
+        }
       }
-      const { bars, manual } = barsFor(node, washSettings);
+      // Compose the real stack, exactly like a still picture. The old shortcut
+      // (a plain colour field) ignored blur, edge, fade and curve, which is why
+      // those sliders did nothing while a video was playing.
+      const fresh = ambSettings();
+      const layered = composeWashLayers(node, scratch, fresh, { video: true });
+      if (layered) return layered;
+      const { bars, manual } = barsFor(node, fresh);
       return glowFieldFor(node, scratch, node.root.clientWidth, node.root.clientHeight, {
         mode: 'view',
         noCache: true,
         edge: 48,
         falloff: true,
-        spread: washSettings.spread,
+        spread: fresh.spread,
         accent: node.root.dataset.accent,
         crop: {
-          left: manual ? Number(washSettings.barsX) / 100 : (bars && bars.left) || 0,
-          right: manual ? Number(washSettings.barsX) / 100 : (bars && bars.right) || 0,
-          top: manual ? Number(washSettings.barsY) / 100 : (bars && bars.top) || 0,
-          bottom: manual ? Number(washSettings.barsY) / 100 : (bars && bars.bottom) || 0
+          left: manual ? Number(fresh.barsX) / 100 : (bars && bars.left) || 0,
+          right: manual ? Number(fresh.barsX) / 100 : (bars && bars.right) || 0,
+          top: manual ? Number(fresh.barsY) / 100 : (bars && bars.top) || 0,
+          bottom: manual ? Number(fresh.barsY) / 100 : (bars && bars.bottom) || 0
         }
       });
     };
@@ -3106,16 +3654,81 @@
     // the most expensive thing on a phone while a video was on screen.
     videoWashTimer = window.setInterval(() => {
       if (!videoWashScratch) return;
+      if (washScrollPaused) return;
       if (isVideo && (source.paused || source.ended)) return;
+      if (animated && document.hidden) return;
       if (document.hidden) return;
-      if (document.querySelector('dialog[open]')) return;
+      // The dossier is the tuning surface: the glow has to keep moving while it
+      // is open, otherwise an animated picture looks frozen exactly when the
+      // ambilight sliders are being judged. Other dialogs still pause it.
+      const blockingDialog = Array.prototype.some.call(
+        document.querySelectorAll('dialog[open]'),
+        (dialog) => dialog.id !== 'science-dialog'
+      );
+      if (blockingDialog) return;
       const next = paint();
       if (!next) return;
       const target = washRenderers.get(node);
       if (!target) return;
+      // Settings can change while the video plays, so refresh the uniforms too.
+      target.setSettings(ambSettings());
       target.useVideo(next);
       target.render();
-    }, 120);
+      // Animated pictures are driven by paintNow(); this is only a safety net.
+      // Videos are frame-driven now; this is only a fallback.
+    }, animated ? Math.max(600, washIntervalMs() * 3) : 900);
+  }
+
+  // Scrolling the dossier repaints the whole fixed backdrop; composing the glow
+  // at the same time made it flash and twitch. Every gesture that can move the
+  // page arms the pause, because Android throttles scroll events during a flick
+  // and a scroll-only listener never hears them.
+  let washScrollPaused = false;
+  let washScrollTimer = 0;
+  let washDeferredTimer = 0;
+
+  function holdWashStill(ms) {
+    washScrollPaused = true;
+    window.clearTimeout(washScrollTimer);
+    washScrollTimer = window.setTimeout(() => {
+      washScrollPaused = false;
+    }, ms || 240);
+  }
+
+  if (typeof window !== 'undefined' && !window.__xenoWashScrollBound) {
+    window.__xenoWashScrollBound = true;
+    // Capture phase: the dossier scrolls an inner panel and scroll does not
+    // bubble, so a plain window listener never saw it.
+    document.addEventListener('scroll', () => holdWashStill(240), true);
+    // Dragging an ambilight slider is a touchmove as well. Treating it as a
+    // scroll froze the glow for the whole drag, which is exactly what "tuning a
+    // video is not real time" looked like on the phone.
+    const onControl = (event) => {
+      const target = event.target;
+      if (!target || !target.closest) return false;
+      return Boolean(
+        target.closest('input[type="range"], [data-amb], .ambilight-settings')
+      );
+    };
+    ['touchmove', 'wheel', 'touchstart'].forEach((type) => {
+      document.addEventListener(
+        type,
+        (event) => {
+          if (onControl(event)) return;
+          holdWashStill(240);
+        },
+        { passive: true, capture: true }
+      );
+    });
+    // A fling keeps the page moving after the finger is gone.
+    document.addEventListener(
+      'touchend',
+      (event) => {
+        if (onControl(event)) return;
+        holdWashStill(320);
+      },
+      { passive: true, capture: true }
+    );
   }
 
   const washRenderers = new WeakMap();
@@ -3123,8 +3736,8 @@
   function washRenderer(node) {
     const settings = ambSettings();
     if (settings.gpu === false) return null;
-    // Animated pictures render their glow on the DOM stack, not on WebGL.
-    if (node && node.root && node.root.dataset.animatedWash === '1') return null;
+    // Animated pictures used to be forced onto the DOM stack (a frozen still).
+    // They now use the GPU path like a video, refreshed from the live <img>.
     if (!node || !node.washGl) return null;
     if (!window.XenoWashGL || !window.XenoWashGL.isSupported()) return null;
     let renderer = washRenderers.get(node);
@@ -3153,15 +3766,121 @@
   // uploaded straight to the pass-through shader. The exact layered compose then
   // replaces it a frame later, so a station switch never leaves the previous
   // planet's glow on screen for the duration of the 2D work.
-  function previewWash(node, source, settings, portrait) {
+  // Copy the current wash canvas into a throwaway layer, then fade that layer
+  // out while the new texture is already on screen. Without this the preview and
+  // the exact composition replaced each other in a single frame.
+  // Undo the reveal-time tint: the real texture is on screen now.
+  function restoreWashSurface(node) {
+    if (!node || !node.wash || !node.washGl) return;
+    node.washGl.style.opacity = '';
+    node.wash.style.backgroundColor = '';
+  }
+
+  function crossFadeWash(node) {
+    const gl = node && node.washGl;
+    const wash = node && node.wash;
+    if (!gl || !wash || !gl.width || !gl.height) {
+      return null;
+    }
+    let clone = node.washFadeClone;
+    if (!clone) {
+      clone = document.createElement('canvas');
+      clone.className = 'portrait__wash-fade';
+      clone.setAttribute('aria-hidden', 'true');
+      node.washFadeClone = clone;
+      wash.appendChild(clone);
+    }
+    clone.width = gl.width;
+    clone.height = gl.height;
+    const context = clone.getContext('2d');
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, clone.width, clone.height);
+    try {
+      context.drawImage(gl, 0, 0);
+    } catch (error) {
+      return null;
+    }
+    clone.style.transition = 'none';
+    clone.style.opacity = '1';
+    return () => {
+      window.requestAnimationFrame(() => {
+        clone.style.transition = 'opacity 180ms ease-out';
+        clone.style.opacity = '0';
+      });
+    };
+  }
+
+  // Compose a still picture's glow BEFORE the picture is revealed: the swap then
+  // lands on an already finished texture, so there is no black edge and no need
+  // for a placeholder of any kind.
+  function primeStaticWash(node, portrait) {
+    if (!node || !portrait || portrait.animated || portrait.type === 'video') {
+      return false;
+    }
+    const image = node.image;
+    if (!image || !image.complete || !image.naturalWidth) {
+      return false;
+    }
+    const renderer = washRenderer(node);
+    if (!renderer) return false;
+    const host = node.root.parentElement || document.documentElement;
+    const viewW = Math.max(1, host.clientWidth || window.innerWidth);
+    const viewH = Math.max(1, host.clientHeight || window.innerHeight);
+    node.root.dataset.portraitId = portrait.id || '';
+    node.root.dataset.glowUrl = portrait.glow || '';
+    let composed = null;
+    try {
+      composed = composeWashLayers(node, image, ambSettings(), {
+        viewW,
+        viewH
+      });
+    } catch (error) {
+      composed = null;
+    }
+    if (!composed) {
+      return false;
+    }
+    try {
+      renderer.setSettings(ambSettings());
+      renderer.useVideo(composed);
+      renderer.render();
+    } catch (error) {
+      return false;
+    }
+    node.washPrimedId = portrait.id || '';
+    node.washPrimedCanvas = composed;
+    return true;
+  }
+
+  function previewWash(node, source, settings, portrait, force) {
     if (!node || !node.root || !node.wash || !source) return null;
+    // A compose under ~8 ms means it came back from the cache; showing the
+    // preview first only produces a visible swap a moment later. Not so when the
+    // caller already blanked the canvas: then a preview is the only thing that
+    // stops the edges from going black until the exact composition lands.
+    if (
+      !force &&
+      Number(node.washComposeMs) > 0 &&
+      Number(node.washComposeMs) < 8
+    ) {
+      return null;
+    }
     if (node.root.dataset.animatedWash === '1') return null;
     const renderer = washRenderer(node);
     if (!renderer) return null;
     const viewW = Math.max(1, node.root.clientWidth);
     const viewH = Math.max(1, node.root.clientHeight);
     if (!viewW || !viewH) return null;
-    const { bars, manual } = barsFor(node, settings);
+    // barsFor() reads the .is-video class, which still describes the PREVIOUS
+    // station at preview time. Deciding from the portrait itself keeps a video's
+    // crop from being painted onto the next planet's picture.
+    const isVideoPortrait = Boolean(
+      portrait && (portrait.type === 'video' || source.tagName === 'VIDEO')
+    );
+    const bars = isVideoPortrait
+      ? videoBars.get(node.root.dataset.portraitId || '')
+      : null;
+    const manual = isVideoPortrait && manualBarsActive(settings);
     // 'frame' is the plugin behaviour, so the instant frame comes from the frame
     // too; 'field' uses the silhouette-free colour field.
     const frameMode = settings.source !== 'field';
@@ -3630,7 +4349,26 @@
     const accent = portrait.accent || '#7d8590';
     const token = ++stageToken;
     const previousPortrait = node.root.dataset.portraitId || '';
-    const portraitChanged = previousPortrait !== (portrait.id || '');
+    // The stage is hidden while a station has no picture, but the portrait id is
+    // still the previous one. Returning then looked like "same portrait, nothing
+    // changed" and the glow was never recomposed: the leftover preview (a flat
+    // accent field) stayed on screen until the next input event.
+    const returningFromEmpty =
+      !previousPortrait || node.root.hasAttribute('hidden');
+    const portraitChanged =
+      returningFromEmpty || previousPortrait !== (portrait.id || '');
+    // Bring the stage back right away: the old frame is still in the <img> and
+    // covers the gap while the new picture decodes.
+    if (returningFromEmpty) {
+      document.body.classList.add('has-portrait');
+      node.root.removeAttribute('hidden');
+      window.requestAnimationFrame(() => {
+        if (token !== stageToken) return;
+        node.root.classList.add('is-on');
+      });
+    }
+    // A different picture means the old decoded frames are worthless.
+    if (portraitChanged) stopAllAnimatedEntries();
     node.root.dataset.portraitId = portrait.id || '';
     node.root.dataset.glowUrl = portrait.glow || '';
     // Animated portraits render their glow with the DOM stack instead of WebGL.
@@ -3681,6 +4419,36 @@
 
     const applyWash = () => {
       if (!node.wash || !node.washMedia) return;
+      // Never rebuild the whole backdrop while the page is moving: the compositor
+      // is busy and the swap reads as a flash. Re-run once the gesture settles.
+      if (washScrollPaused) {
+        window.clearTimeout(washDeferredTimer);
+        washDeferredTimer = window.setTimeout(() => {
+          if (washRebuilder) washRebuilder();
+        }, 280);
+        return;
+      }
+      // A new portrait or a changed setting deserves the full layer stack. The
+      // budget below only exists to keep live video frames cheap, and it used to
+      // decay permanently: once it hit the floor, spread and edge stopped
+      // responding until the app was restarted.
+      const stamp = node.root.dataset.portraitId || '';
+      const settingsStamp = [
+        ambSettings().edge,
+        ambSettings().spread,
+        ambSettings().blur,
+        ambSettings().fade,
+        ambSettings().curve,
+        ambSettings().source
+      ].join('|');
+      if (stamp !== node.washBudgetPortrait || settingsStamp !== node.washBudgetSettings) {
+        node.washBudgetPortrait = stamp;
+        node.washBudgetSettings = settingsStamp;
+        node.washLayerBudget = 0;
+        // The cached composition was built with the OLD layer budget, so it has
+        // to go too: a stale entry kept serving the degraded picture forever.
+        washComposeCache.clear();
+      }
       // Register before the GPU branch returns: otherwise slider changes never
       // reach the renderer (the assignment at the end is DOM-only).
       washRebuilder = applyWash;
@@ -3786,8 +4554,41 @@
         node.washTint = portrait.accent || node.washTint || 'rgba(0,0,0,0)';
         renderer.resize(node.root.clientWidth, node.root.clientHeight, washScale());
         renderer.setSettings(settings);
+        if (
+          !isVideo &&
+          node.washPrimedCanvas &&
+          node.washPrimedId === (portrait.id || '')
+        ) {
+          // Already composed before the picture was shown: reuse it instead of
+          // recomposing, otherwise the glow lands a beat late.
+          renderer.resize(
+            node.root.clientWidth,
+            node.root.clientHeight,
+            washScale()
+          );
+          renderer.setSettings(ambSettings());
+          renderer.useVideo(node.washPrimedCanvas);
+          renderer.render();
+          markWashStage('composed', node.root.dataset.portraitId);
+          node.wash.style.backgroundImage = 'none';
+          // Drop the primed frame only after the switch has settled: the first
+          // upload can land on a canvas that is not visible yet, and the retries
+          // in reveal() need the texture. Later rebuilds (sliders) then compose
+          // normally again.
+          const primedRelease = node.washPrimedCanvas;
+          window.setTimeout(() => {
+            if (node.washPrimedCanvas === primedRelease) {
+              node.washPrimedCanvas = null;
+            }
+          }, 800);
+          return;
+        }
         if (isVideo && node.video) {
           startLiveWash(node, renderer, node.video, true);
+        } else if (portrait.animated && node.image) {
+          // The <img> keeps decoding; sampling it at a low rate gives the glow
+          // the same motion without a second decoder.
+          startLiveWash(node, renderer, node.image, false, portrait);
         } else {
           // Animated pictures deliberately use a static backdrop: the picture
           // itself keeps playing, the glow is composed once from its current
@@ -3820,8 +4621,16 @@
             });
           }
           if (composed) {
+            // Snapshot what is on screen (the preview) and fade it out over the
+            // final composite: swapping textures in one frame read as a flash.
+            // The fade layer is a snapshot of the PREVIOUS station's glow. Its
+            // coverage differs from the new one, so fading it out reads as the
+            // edge layer shrinking. Only cross-fade within the same picture.
+            const fade = portraitChanged ? null : crossFadeWash(node);
             renderer.useVideo(composed);
             renderer.render();
+            if (fade) fade();
+            restoreWashSurface(node);
             markWashStage('composed', node.root.dataset.portraitId);
           }
         }
@@ -4042,6 +4851,12 @@
         layoutStage(node, metrics);
         if (node.image.getAttribute('src') !== portrait.src) {
           node.image.setAttribute('src', portrait.src);
+          if (portrait.animated) {
+            animatedAnchors.set(
+              animatedEntryKey(portrait.src),
+              performance.now()
+            );
+          }
         }
         node.image.setAttribute(
           'alt',
@@ -4052,10 +4867,70 @@
 
     const reveal = (metrics) => {
       if (token !== stageToken) return;
+      // Compose the still picture's glow while the stage is still hidden, so the
+      // swap shows picture and glow together. The options must match the exact
+      // composition or the glow changes size a moment later.
+      if (portraitChanged) {
+        try {
+          primeStaticWash(node, portrait);
+        } catch (error) {
+          /* fall back to the deferred compose */
+        }
+      }
       node.root.removeAttribute('hidden');
       document.body.classList.add('has-portrait');
       updateCover(true);
+      // The canvas still holds the PREVIOUS planet's glow; leaving it there until
+      // the new composition lands is exactly the "picture appears, glow lingers"
+      // delay. Blank it now, then start the animated decoder immediately so its
+      // clock matches the picture instead of starting after a deferred compose.
+      if (portraitChanged) {
+        const earlyRenderer = washRenderer(node);
+        // A still picture is already composed by now (primeStaticWash ran before
+        // the swap), so there is nothing to blank. A video or an animated
+        // picture has no frame yet: keep the previous glow and cross-fade it out
+        // when the first real frame lands, instead of flashing black or accent.
+        node.washFadePending = !(
+          node.washPrimedId && node.washPrimedId === (portrait.id || '')
+        );
+        void earlyRenderer;
+        if (portrait.animated && node.image) {
+          const url = node.image.currentSrc || node.image.src || '';
+          openAnimatedEntry(url, null, portrait, null, animatedAnchorFor(url));
+        }
+      }
       if (metrics) layoutStage(node, metrics);
+      // layoutStage may resize the GL canvas, which clears it: put the primed
+      // frame back immediately instead of waiting for the deferred compose.
+      if (
+        node.washPrimedCanvas &&
+        node.washPrimedId === (portrait.id || '')
+      ) {
+        const renderer = washRenderer(node);
+        const primedFrame = node.washPrimedCanvas;
+        const paint = () => {
+          if (!renderer || node.washPrimedId !== (portrait.id || '')) return;
+          try {
+            renderer.resize(
+              node.root.clientWidth,
+              node.root.clientHeight,
+              washScale()
+            );
+            renderer.setSettings(ambSettings());
+            renderer.useVideo(primedFrame);
+            renderer.render();
+          } catch (error) {
+            /* context lost */
+          }
+        };
+        // The first upload happens while the canvas is still unlocking from the
+        // default background; repaint on the next frames so the glow is there
+        // without waiting for the next input event.
+        paint();
+        window.requestAnimationFrame(paint);
+        window.setTimeout(paint, 180);
+        window.setTimeout(paint, 450);
+      }
       window.requestAnimationFrame(() => {
         if (token !== stageToken) return;
         node.root.classList.add('is-on');
@@ -4093,10 +4968,28 @@
             height: (loaded && loaded.naturalHeight) || 0
           };
       showMainMedia(metrics);
-      reveal(metrics);
+      // The <img> decodes again after src is assigned. Across a station change
+      // that can cost a frame or two of pure black, which reads as the black
+      // background flashing before the picture. Defer the reveal until the
+      // decode finishes, and keep the old frame visible meanwhile.
+      const decoded =
+        !isVideo && node.image && typeof node.image.decode === 'function'
+          ? node.image.decode().catch(() => {})
+          : Promise.resolve();
+      decoded.then(() => {
+        if (token !== stageToken) return;
+        reveal(metrics);
+      });
 
       const settings = ambSettings();
-      if (!isVideo && loaded) {
+      // Only preview when the exact composition is NOT already on screen. The
+      // preview is a full-bleed sheet, so painting it over a primed composition
+      // made the glow open wide and then shrink to the real one.
+      if (
+        !isVideo &&
+        loaded &&
+        node.washPrimedId !== (portrait.id || '')
+      ) {
         previewWash(node, loaded, settings, portrait);
       } else if (isVideo && node.video && node.video.readyState >= 2) {
         previewWash(node, node.video, settings, portrait);
@@ -4109,7 +5002,11 @@
       // Compose off the critical path. The preview field is already on screen,
       // so even a 300 ms 2D compose on a phone no longer delays the picture or
       // blocks the next interaction.
-      if (window.requestIdleCallback) {
+      // A cached/cheap compose should land next frame; only an expensive one is
+      // worth deferring to idle time, where it can wait up to 600 ms.
+      const cheap =
+        Number(node.washComposeMs) > 0 && Number(node.washComposeMs) < 8;
+      if (window.requestIdleCallback && !cheap) {
         window.requestIdleCallback(runWash, { timeout: 600 });
       } else {
         window.requestAnimationFrame(runWash);
@@ -4173,7 +5070,7 @@
       `<label class="ambilight-settings__row" data-amb-row="${key}">` +
       `<span>${text}</span>` +
       `<input type="range" data-amb="${key}" min="${min}" max="${max}" step="${step}" value="${settings[key]}">` +
-      `<output data-amb-output="${key}">${settings[key]}%</output>` +
+      `<output data-amb-output="${key}">${ambOutputText(key, settings[key])}</output>` +
       `</label>`;
     // Plugin directionTop/Right/Bottom/LeftEnabled: turn one side of the halo off.
     const dirRow = (key, text) =>
@@ -4229,9 +5126,13 @@
         100,
         1
       ) +
+      range('feather', label('画面边缘羽化', 'Picture feather'), 0, 20, 1) +
+      range('scrim', label('压暗强度', 'Shade strength'), 0, 150, 1) +
       range('noise', label('去色带噪点', 'Debanding noise'), 0, 100, 1) +
       range('brightness', label('亮度', 'Brightness'), 0, 200, 1) +
       range('saturation', label('饱和度', 'Saturation'), 0, 200, 1) +
+      range('fps', label('刷新率（视频辉光）', 'Frame rate (video glow)'), 4, 60, 1) +
+      range('res', label('解析度', 'Resolution'), 50, 150, 5) +
       range('barsY', label('上下黑边（仅视频）', 'Bars up/down (video only)'), 0, 40, 0.5) +
       range('barsX', label('左右黑边（仅视频）', 'Bars left/right (video only)'), 0, 40, 0.5) +
       sourceRow +
@@ -4254,6 +5155,18 @@
 
   function renderPicker(container, locationId) {
     if (!container) return;
+    // The picker is rebuilt whenever the portrait changes (video start/stop
+    // included). Remember whether the ambilight panel was open so the rebuild
+    // does not fold it back up under the user's finger.
+    if (locationId !== ambilightPanelStation) {
+      // Opening another station starts folded again.
+      ambilightPanelStation = locationId;
+      ambilightOpenState = false;
+    }
+    const previousDetails = container.querySelector('.ambilight-settings');
+    if (previousDetails) {
+      ambilightOpenState = previousDetails.open;
+    }
     // Reopening the dossier re-attaches to a download that is still running.
     if (!cacheJob) resumePendingJob();
     // A dossier must never open in tuning mode: a missed pointer release used to
@@ -4286,6 +5199,7 @@
           } ↗</a></div>`
         : '';
 
+    const keepOpen = ambilightOpenState;
     container.innerHTML =
       `<div class="portrait-picker__head">` +
       `<h4>${t('portrait.title', '行星影像')}</h4>` +
@@ -4344,12 +5258,28 @@
       `<span class="portrait-tile__label">${t('portrait.add', '添加')}</span></button>` +
       `</div>` +
       videoUrlFormHtml(language) +
+      (window.XenoAmbience && window.XenoAmbience.pickerHtml
+        ? window.XenoAmbience.pickerHtml(locationId, language)
+        : '') +
+      (window.XenoPlanet3D && window.XenoPlanet3D.pickerHtml
+        ? window.XenoPlanet3D.pickerHtml(locationId, language)
+        : '') +
       soundToggleHtml(language) +
+      autoSwitchHtml() +
       ambilightPanelHtml(language) +
       nasaLink;
 
+    // Restore the expanded state of the ambilight panel after the rebuild.
+    const restored = container.querySelector('.ambilight-settings');
+    if (restored) restored.open = keepOpen;
   }
 
+
+  // Open/closed state of the ambilight <details>, kept across re-renders.
+  let ambilightOpenState = false;
+  // The panel starts folded for every station: it is a tuning surface, not a
+  // place the dossier should open on its own.
+  let ambilightPanelStation = null;
 
   let clicksBound = false;
 
@@ -4410,7 +5340,7 @@
       const output = control.parentElement
         ? control.parentElement.querySelector(`[data-amb-output="${key}"]`)
         : null;
-      if (output) output.textContent = `${control.value}%`;
+      if (output) output.textContent = ambOutputText(key, control.value);
       const node = ensureStage();
       if (node) applyAmbilightVars(node.root);
       // The scene-under-the-photo shortcut follows the master switch and spread.
@@ -4423,11 +5353,65 @@
       }
       // Live rebuild: edge/spread only exist in the layer stack, which used to be
       // built once per station change. Debounce to one rebuild per frame.
+      // A recompose blocks the main thread for tens of milliseconds. Running it
+      // from rAF meant it landed in the same frame as the slider readout, so the
+      // number only appeared once the compose was done (it felt laggy). A short
+      // timer lets the browser paint the number first.
+      // Uniform-only settings (no geometry involved): push them straight into the
+      // shader so a video reacts while the finger is still moving.
+      const uniformOnly =
+        key === 'brightness' ||
+        key === 'saturation' ||
+        key === 'noise' ||
+        key === 'opacity' ||
+        key === 'enabled' ||
+        key === 'fps';
+      if (uniformOnly) {
+        const live = node ? washRenderers.get(node) : null;
+        window.__uniformProbe = {
+          key,
+          hasRenderer: Boolean(live),
+          at: Math.round(performance.now())
+        };
+        if (live) {
+          try {
+            live.setSettings(ambSettings());
+            live.render();
+          } catch (error) {
+            /* context lost */
+          }
+        }
+        if (key === 'fps') {
+          // A new rate only needs the ticker restarted, not a recompose.
+          if (washRebuilder && !washRebuildFrame) {
+            washRebuildFrame = window.setTimeout(() => {
+              washRebuildFrame = 0;
+              if (washRebuilder) washRebuilder();
+            }, 90);
+          }
+        }
+        return;
+      }
+      // Geometry settings on a moving picture: the live ticker already composes
+      // with fresh settings on its next frame, so a full rebuild would only add
+      // latency. Stills still need one.
+      if (videoWashTimer) {
+        const live = node ? washRenderers.get(node) : null;
+        if (live) {
+          try {
+            live.setSettings(ambSettings());
+            live.render();
+          } catch (error) {
+            /* context lost */
+          }
+        }
+        return;
+      }
       if (washRebuilder && !washRebuildFrame) {
-        washRebuildFrame = window.requestAnimationFrame(() => {
+        washRebuildFrame = window.setTimeout(() => {
           washRebuildFrame = 0;
           if (washRebuilder) washRebuilder();
-        });
+        }, 90);
       }
     });
 
@@ -4583,9 +5567,8 @@
       if (openBtn) {
         event.preventDefault();
         openCacheFolder().then((info) => {
-          if (info && info.error && window.XenoApp && window.XenoApp.showToast) {
-            window.XenoApp.showToast('打不开文件夹：' + info.error);
-          }
+          const ok = info && !info.error && info.ok !== false;
+          if (!ok) showCachePath(info && info.dir ? info.dir : '');
         });
         return;
       }
@@ -4607,8 +5590,9 @@
             const count = info && info.removed ? Number(info.removed) : 0;
             window.XenoApp.showToast(
               count > 0
-                ? '已清理 ' + freed + '（' + count + ' 个文件）'
-                : '没有可清理的缓存（仍被引用的文件会保留）'
+                ? t('settings.cachePruned', { size: freed, count: count }) ||
+          '已清理 ' + freed + '（' + count + ' 个文件）'
+                : t('settings.cacheNothing', '没有可清理的缓存（仍被引用的文件会保留）')
             );
           }
         });
@@ -4662,7 +5646,7 @@
       const reset = event.target.closest('[data-amb-reset]');
       if (reset) {
         event.stopPropagation();
-        writeAmbSettings(Object.assign({}, AMB_DEFAULTS, { source: 'field' }));
+        writeAmbSettings(Object.assign({}, AMB_DEFAULTS));
         renderPicker(holder, locationId2);
         if (washRebuilder) washRebuilder();
         return;
@@ -4797,6 +5781,72 @@
     });
   }
 
+  function syncAutoSwitchUi() {
+    if (!window.XenoViewing) return;
+    const seconds = window.XenoViewing.rotateSeconds();
+    const on = seconds > 0;
+    const shown = on ? seconds : 60;
+    document.querySelectorAll('[data-auto-switch-block]').forEach((block) => {
+      const toggle = block.querySelector('[data-auto-switch]');
+      const field = block.querySelector('[data-auto-seconds]');
+      if (toggle) toggle.checked = on;
+      if (field) {
+        field.disabled = !on;
+        if (on) field.value = String(shown);
+      }
+      block.querySelectorAll('[data-auto-preset]').forEach((button) => {
+        const value = Number(button.getAttribute('data-auto-preset'));
+        button.disabled = !on;
+        button.classList.toggle('is-active', on && value === shown);
+      });
+    });
+  }
+
+  function setAutoSeconds(value) {
+    if (!window.XenoViewing) return;
+    const next = Math.max(0, Math.min(600, Math.round(Number(value) || 0)));
+    window.XenoViewing.setRotateSeconds(next);
+    syncAutoSwitchUi();
+  }
+
+  function bindAutoSwitch() {
+    document.addEventListener('change', (event) => {
+      const target = event.target;
+      if (!target || !target.closest) return;
+      const toggle = target.closest('[data-auto-switch]');
+      if (toggle) {
+        if (toggle.checked) {
+          const block = toggle.closest('[data-auto-switch-block]');
+          const field = block ? block.querySelector('[data-auto-seconds]') : null;
+          let value = Number(field && field.value);
+          if (!Number.isFinite(value) || value <= 0) value = 60;
+          value = Math.max(5, Math.min(600, Math.round(value)));
+          setAutoSeconds(value);
+        } else {
+          setAutoSeconds(0);
+        }
+        return;
+      }
+      const field = target.closest('[data-auto-seconds]');
+      if (field && !field.disabled) {
+        let value = Number(field.value);
+        if (!Number.isFinite(value) || value < 5) value = 5;
+        if (value > 600) value = 600;
+        setAutoSeconds(value);
+      }
+    });
+    document.addEventListener('click', (event) => {
+      const button =
+        event.target && event.target.closest
+          ? event.target.closest('[data-auto-preset]')
+          : null;
+      if (!button || button.disabled) return;
+      event.preventDefault();
+      const value = Number(button.getAttribute('data-auto-preset'));
+      if (Number.isFinite(value)) setAutoSeconds(value);
+    });
+  }
+
   function init() {
     syncVolumeFromSystem();
     migrateCachedSources();
@@ -4813,6 +5863,7 @@
       }
     });
     bindClicks();
+    bindAutoSwitch();
     // Dossier thumbnails hold stills, never <video>, but a stale element from an
     // older build must not keep decoding after the dialog closes.
     document.addEventListener(
@@ -4863,11 +5914,13 @@
     customs,
     addFile,
     addVideoUrl,
+    mediaLimit,
     cancelCache,
     clearCacheCancel,
     removeCustom,
     renderPicker,
     syncStage,
-    prepare
+    prepare,
+    confirm: confirmAction
   };
 })();

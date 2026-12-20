@@ -92,7 +92,7 @@ python -m http.server 8123
 - **内置示例图片**：23 张 NASA/JPL 公有领域示例图，选择条里可直接用，点 × 删除后底部会出现「恢复示例」。
 - **视频缓存**：网络视频下载后本地播放，缓存目录随软件走（桌面为 exe 同级 `media-cache/`，安卓为应用私有 `files/video-cache/`），设置里可查看占用、打开文件夹、清理未使用；删除记录时一并删除缓存文件。
 - **声音**：默认关闭；打开后可调音量（桌面调元素音量，安卓直接调系统媒体音量）。
-- **设置面板**：右上角齿轮常驻，分为「天气数据 / 语言 / 赞助 / 关于」四页；赞助页内嵌微信 / 支付宝收款码。
+- **设置面板**：右上角齿轮常驻，分为「天气数据 / 语言 / 赞助 / 关于」四页；赞助页内嵌微信 / 支付宝 / 闲鱼收款码，并注明赞助可提前体验一个版本。
 - **右键菜单**：输入框右键提供剪切、复制、粘贴、全选；选中文字时可右键复制。
 - **界面语言**：简体中文与 English 即时切换。
 - **三套温度单位**：°C / °F / K，全站同步换算。
@@ -213,7 +213,7 @@ npm run dist       # 输出 dist\XenoWeather-<版本>-win-x64.zip
 ├─ assets/
 │  ├─ photos/                 # 15 张内置行星照片
 │  ├─ presets/                # 23 张可删除的示例图片
-│  ├─ sponsor/                # 微信 / 支付宝收款码
+│  ├─ sponsor/                # 微信 / 支付宝 / 闲鱼收款码
 │  └─ icon.png
 ├─ android-build/             # Android WebView 壳
 └─ screenshots/
@@ -245,18 +245,18 @@ powershell -ExecutionPolicy Bypass -File android-build\build-apk.ps1
 <details>
 <summary>☕ 赞助这个项目</summary>
 
-赞助可体验新一个版本
-赞助的发收款单号给我，我给你发新版本，不要默默的赞助
-QQ：1569075545
+**赞助可提前体验一个版本，历史版本可在 GitHub 上下载。**
 
 <p align="center">
   <img src="assets/sponsor/wechat.png" alt="微信赞赏" width="200" />
   <img src="assets/sponsor/alipay.png" alt="支付宝赞赏" width="200" />
-  <img src="https://github.com/user-attachments/assets/40677597-de52-4e60-a710-a69051f724bf" alt="支付宝赞赏" width="300" />
-
+  <img src="assets/sponsor/xianyu.png" alt="闲鱼赞赏" width="200" />
 </p>
 
-<p align="center">微信 · 支付宝 · 咸鱼</p>
+<p align="center">微信 · 支付宝 · 闲鱼</p>
+
+> 闲鱼：这是我的闲鱼号，快来看看吧～
+> <https://m.tb.cn/h.jHyrIWV?tk=xeyv6PpPonN>
 
 </details>
 

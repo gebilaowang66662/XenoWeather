@@ -999,6 +999,32 @@ public class MainActivity extends Activity {
             return json + "}";
         }
 
+        // Non-blocking variant: the JS thread keeps running while the request
+        // is in flight, so typing in the search box is no longer frozen.
+        @JavascriptInterface
+        public void fetchJsonAsync(final String url, final int timeoutMs, final String requestId) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    final String payload = fetchSync(url, timeoutMs > 0 ? timeoutMs : 12000);
+                    final String script =
+                        "window.__xenoHttp && window.__xenoHttp(" +
+                        org.json.JSONObject.quote(String.valueOf(requestId)) + "," +
+                        org.json.JSONObject.quote(payload) + ");";
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                webView.evaluateJavascript(script, null);
+                            } catch (Throwable ignored) {
+                                // page may have gone away
+                            }
+                        }
+                    });
+                }
+            }).start();
+        }
+
         @JavascriptInterface
         public String fetchJson(final String url, final int timeoutMs) {
             final String[] result = new String[] {
@@ -1139,6 +1165,74 @@ public class MainActivity extends Activity {
             }
         }
 
+        /* Export a JSON (or any text) file into Downloads; blob downloads do
+           not work inside a WebView. */
+        @JavascriptInterface
+        public String saveTextFile(String name, String content) {
+            String safeName = name == null || name.length() == 0
+                ? "xenoweather.json"
+                : name.replaceAll("[^A-Za-z0-9._-]", "_");
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                    values.put(
+                        MediaStore.Downloads.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS + "/XenoWeather"
+                    );
+                    Uri uri = getContentResolver().insert(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        values
+                    );
+                    if (uri == null) return "error:cannot-create";
+                    java.io.OutputStream out = getContentResolver().openOutputStream(uri);
+                    if (out == null) return "error:cannot-open";
+                    out.write(content.getBytes("UTF-8"));
+                    out.close();
+                    return "Download/XenoWeather/" + safeName;
+                }
+                java.io.File dir = new java.io.File(
+                    Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_DOWNLOADS
+                    ),
+                    "XenoWeather"
+                );
+                if (!dir.exists() && !dir.mkdirs()) return "error:cannot-create-dir";
+                java.io.File target = new java.io.File(dir, safeName);
+                java.io.FileOutputStream out = new java.io.FileOutputStream(target);
+                out.write(content.getBytes("UTF-8"));
+                out.close();
+                return "Download/XenoWeather/" + safeName;
+            } catch (Exception error) {
+                return "error:" + error.getMessage();
+            }
+        }
+
+        /* Open the media cache folder in the system picker. */
+        @JavascriptInterface
+        public boolean openCacheFolder() {
+            try {
+                java.io.File dir = getExternalFilesDir(null);
+                if (dir == null) return false;
+                java.io.File cache = new java.io.File(dir, "media-cache");
+                if (!cache.exists()) cache = dir;
+                String path = "primary:" + cache.getAbsolutePath()
+                    .replace("/storage/emulated/0/", "");
+                Uri uri = android.provider.DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents",
+                    path
+                );
+                Intent intent = new Intent(Intent.ACTION_VIEW);
+                intent.setDataAndType(uri, "vnd.android.document/directory");
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(intent);
+                return true;
+            } catch (Exception error) {
+                return false;
+            }
+        }
         @JavascriptInterface
         public boolean saveQrToGallery(String which) {
             String key = "alipay".equals(which) ? "alipay" : "wechat";
@@ -1357,4 +1451,3 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
-

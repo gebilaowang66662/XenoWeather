@@ -207,7 +207,52 @@
 
   // Android shell: the WebView is bound by CORS, so requests go through the
   // native bridge instead. That is why the Caiyun proxy field can stay empty.
+  // Async bridge: the synchronous one blocks the JS thread for the whole
+  // request, which froze typing in the city search until the answer arrived.
+  let nativeSeq = 0;
+  const nativePending = new Map();
+  if (window.xenoAndroid && typeof window.xenoAndroid.fetchJsonAsync === 'function') {
+    window.__xenoHttp = function (requestId, payload) {
+      const entry = nativePending.get(requestId);
+      if (!entry) return;
+      nativePending.delete(requestId);
+      try {
+        entry.resolve(JSON.parse(payload));
+      } catch (error) {
+        entry.reject(error);
+      }
+    };
+  }
+
   function nativeFetch() {
+    if (window.xenoAndroid && typeof window.xenoAndroid.fetchJsonAsync === 'function') {
+      return function (url, timeoutMs) {
+        return new Promise((resolve, reject) => {
+          const requestId = 'h' + (++nativeSeq) + '-' + Date.now().toString(36);
+          nativePending.set(requestId, { resolve, reject });
+          const timer = setTimeout(() => {
+            if (!nativePending.has(requestId)) return;
+            nativePending.delete(requestId);
+            reject(new Error('请求超时'));
+          }, (timeoutMs || 12000) + 3000);
+          const settle = (fn) => (value) => {
+            clearTimeout(timer);
+            fn(value);
+          };
+          nativePending.set(requestId, {
+            resolve: settle(resolve),
+            reject: settle(reject)
+          });
+          try {
+            window.xenoAndroid.fetchJsonAsync(url, timeoutMs || 12000, requestId);
+          } catch (error) {
+            nativePending.delete(requestId);
+            clearTimeout(timer);
+            reject(error);
+          }
+        });
+      };
+    }
     if (window.xenoAndroid && typeof window.xenoAndroid.fetchJson === 'function') {
       return function (url, timeoutMs) {
         try {
@@ -279,6 +324,68 @@
     }
   }
 
+  // Province/city/district/township list bundled with the app (~42k rows).
+  // Searching it first answers Chinese names the remote geocoder never indexed.
+  // The bundled list is 2.7 MB of JSON-ish data: inject it on demand so the
+  // first paint is not delayed by parsing 42k rows.
+  let chinaCitiesPromise = null;
+  function ensureChinaCities() {
+    if (Array.isArray(window.XenoCitiesCn)) return Promise.resolve(window.XenoCitiesCn);
+    if (chinaCitiesPromise) return chinaCitiesPromise;
+    chinaCitiesPromise = new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'js/cities-cn.js';
+      script.onload = () => resolve(window.XenoCitiesCn || []);
+      script.onerror = () => resolve([]);
+      document.head.appendChild(script);
+    });
+    return chinaCitiesPromise;
+  }
+
+  function chinaMatch(text) {
+    const raw = String(text || '').trim();
+    if (!raw || !Array.isArray(window.XenoCitiesCn)) return [];
+    const lower = raw.toLowerCase();
+    const latin = /^[a-z]+$/.test(lower);
+    const hits = [];
+    const list = window.XenoCitiesCn;
+    for (let i = 0; i < list.length; i += 1) {
+      const row = list[i];
+      const name = row[0];
+      const pinyin = row[1];
+      const context = row[2];
+      let score = -1;
+      if (name === raw) score = 0;
+      else if (name.indexOf(raw) === 0) score = 1;
+      else if (name.indexOf(raw) > 0) score = 2;
+      if (score < 0 && latin && pinyin) {
+        if (pinyin === lower) score = 3;
+        else if (pinyin.indexOf(lower) === 0) score = 4;
+      }
+      if (score < 0 && context && context.indexOf(raw) >= 0) score = 5;
+      if (score < 0) continue;
+      hits.push({ score, level: row[5], row });
+    }
+    hits.sort((a, b) => a.score - b.score || a.level - b.level);
+    const places = window.XenoPlaces;
+    return hits.slice(0, 30).map((hit) => {
+      const row = hit.row;
+      return {
+        id: 'cn-' + (row[1] || row[0]) + '-' + row[3] + '-' + row[4],
+        name: row[0],
+        admin: row[2],
+        country: '中国',
+        nameEn: places ? places.cityNameEn(row[1], row[0]) : row[0],
+        adminEn: '',
+        countryEn: 'China',
+        timezone: 'auto',
+        lat: row[4],
+        lon: row[3],
+        local: true
+      };
+    });
+  }
+
   function localCityMatches(text) {
     const raw = String(text || '').trim().toLowerCase();
     if (!raw) return [];
@@ -337,13 +444,14 @@
   async function searchCity(query) {
     const text = String(query || '').trim();
     if (text.length < 1) return [];
-    const local = localCityMatches(text);
+    await ensureChinaCities();
+    const local = chinaMatch(text).concat(localCityMatches(text));
     // Open-Meteo needs two characters, so single-character queries are
     // answered from the bundled list instead of an empty request.
-    if (text.length < 2) return local.slice(0, 8);
+    if (text.length < 2) return local.slice(0, 20);
     const buildUrl = (lang) =>
       `${GEOCODE_URL}?name=${encodeURIComponent(text)}` +
-      `&count=8&language=${lang}&format=json`;
+      `&count=20&language=${lang}&format=json`;
     // Always fetch both languages: the saved place keeps a Chinese name for the
     // Chinese UI and an English one for the English UI, whichever is active now.
     let data;
@@ -360,7 +468,7 @@
         data = await requestJson(buildUrl('en'), 10000);
         enData = data;
       } catch (fallbackError) {
-        if (local.length) return local.slice(0, 8);
+        if (local.length) return local.slice(0, 20);
         throw error;
       }
     }
@@ -383,7 +491,7 @@
         timezone: item.timezone || 'auto'
       };
     });
-    return mergeCityResults(local, remote).slice(0, 8);
+    return mergeCityResults(local, remote).slice(0, 20);
   }
 
   function clockToHours(iso) {
